@@ -1,12 +1,37 @@
 -- Main menu screen
 
+local net = require "main.net"
+
+local NAKAMA_CONFIG = {
+	host = "192.168.0.156",
+	port = 7350,
+	use_ssl = false,
+	username = "defaultkey",
+	password = "",
+}
+
 function init(self)
 	msg.post(".", "acquire_input_focus")
 	self.active = true
+
+	-- Start connecting to Nakama in background
+	net.connect(NAKAMA_CONFIG, function(ok)
+		if ok then
+			print("MainMenu: Nakama connected")
+			msg.post("/room_gui#gui", "net_connected")
+		else
+			print("MainMenu: Nakama connection failed")
+		end
+	end)
 end
 
 function final(self)
 	msg.post(".", "release_input_focus")
+end
+
+function update(self, dt)
+	-- Pump Nakama client
+	net.tick()
 end
 
 function on_input(self, action_id, action)
@@ -23,8 +48,8 @@ function on_input(self, action_id, action)
 		gui.set_enabled(gui.get_node("bg"), false)
 		gui.set_enabled(gui.get_node("btn_start"), false)
 
-		-- Tell charselect to show
-		msg.post("/charselect_gui#gui", "show")
+		-- Show room selection screen
+		msg.post("/room_gui#gui", "show")
 
 		msg.post(".", "release_input_focus")
 		return true

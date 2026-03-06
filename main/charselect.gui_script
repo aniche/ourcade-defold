@@ -1,5 +1,7 @@
 -- Character selection screen
 
+local net = require "main.net"
+
 local CHARACTERS = {
 	{ id = "avshalom", node = "char_avshalom" },
 	{ id = "billionaire", node = "char_billionaire" },
@@ -116,6 +118,7 @@ function on_input(self, action_id, action)
 		if gui.pick_node(node, action.x, action.y) then
 			self.active = false
 			msg.post("/player", "select_character", { char_prefix = char.id })
+			net.send(net.OP_CHAR_SELECT, { char_prefix = char.id })
 			hide_all(self)
 			msg.post(".", "release_input_focus")
 			return true
@@ -130,6 +133,7 @@ function on_input(self, action_id, action)
 				char_prefix = entry.id,
 				atlas = entry.atlas,
 			})
+			net.send(net.OP_CHAR_SELECT, { char_prefix = entry.id })
 			hide_all(self)
 			msg.post(".", "release_input_focus")
 			return true

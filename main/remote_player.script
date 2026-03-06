@@ -1,0 +1,67 @@
+-- Remote player: renders another player's character based on network updates
+
+local MAX_Y = 210
+local MIN_Y = 50
+
+function init(self)
+	self.char_prefix = _G._next_remote_char or "ninja"
+	local remote_atlas = _G._next_remote_atlas
+
+	self.current_anim = ""
+
+	local s = 0.336
+	go.set_scale(vmath.vector3(s, s, 1))
+
+	-- Health bar colors (blue-ish tint to distinguish from local player)
+	go.set("#hp_bg", "tint", vmath.vector4(0.2, 0.2, 0.2, 0.8))
+	go.set("#hp_bar", "tint", vmath.vector4(0.1, 0.5, 0.9, 1))
+
+	if remote_atlas then
+		go.set("#sprite", "image", remote_atlas)
+	end
+
+	local full_name = self.char_prefix .. "_idle"
+	self.current_anim = full_name
+	sprite.play_flipbook("#sprite", full_name)
+end
+
+function update(self, dt)
+	-- Depth sort: same as player/enemy
+	local pos = go.get_position()
+	pos.z = (MAX_Y - pos.y) / (MAX_Y - MIN_Y)
+	go.set_position(pos)
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == hash("remote_update") then
+		-- Update position
+		local pos = go.get_position()
+		pos.x = message.x
+		pos.y = message.y
+		go.set_position(pos)
+
+		-- Update animation
+		if message.anim then
+			local full_name = self.char_prefix .. "_" .. message.anim
+			if self.current_anim ~= full_name then
+				self.current_anim = full_name
+				sprite.play_flipbook("#sprite", full_name)
+			end
+		end
+
+		-- Update flip
+		if message.hflip ~= nil then
+			sprite.set_hflip("#sprite", message.hflip)
+		end
+
+	elseif message_id == hash("set_character") then
+		self.char_prefix = message.char_prefix
+		if message.atlas then
+			go.set("#sprite", "image", message.atlas)
+		end
+		self.current_anim = ""
+		local full_name = self.char_prefix .. "_idle"
+		self.current_anim = full_name
+		sprite.play_flipbook("#sprite", full_name)
+	end
+end

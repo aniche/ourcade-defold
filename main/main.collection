@@ -81,6 +81,12 @@ embedded_instances {
   "  data: \"prototype: \\\"/main/enemy.go\\\"\\n"
   "\"\n"
   "}\n"
+  "embedded_components {\n"
+  "  id: \"remote_player_factory\"\n"
+  "  type: \"factory\"\n"
+  "  data: \"prototype: \\\"/main/remote_player.go\\\"\\n"
+  "\"\n"
+  "}\n"
   ""
 }
 embedded_instances {
@@ -96,6 +102,14 @@ embedded_instances {
   data: "components {\n"
   "  id: \"gui\"\n"
   "  component: \"/main/controls.gui\"\n"
+  "}\n"
+  ""
+}
+embedded_instances {
+  id: "room_gui"
+  data: "components {\n"
+  "  id: \"gui\"\n"
+  "  component: \"/main/room.gui\"\n"
   "}\n"
   ""
 }

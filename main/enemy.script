@@ -41,6 +41,8 @@ function init(self)
 	self.attacking = false
 	self.attack_timer = 0
 	self.hit_flash_timer = 0
+	self.puppet = _G._next_enemy_puppet or false
+	_G._next_enemy_puppet = nil
 
 	-- Read character from globals set by main.script before factory.create
 	self.char_prefix = _G._next_enemy_char_id or "avshalom"
@@ -67,6 +69,13 @@ end
 
 function update(self, dt)
 	if not self.alive then return end
+	if self.puppet then
+		-- Puppet mode: position is set by network, just do depth sort
+		local my_pos = go.get_position()
+		my_pos.z = (MAX_Y - my_pos.y) / (MAX_Y - MIN_Y)
+		go.set_position(my_pos)
+		return
+	end
 
 	if self.attack_timer > 0 then
 		self.attack_timer = self.attack_timer - dt

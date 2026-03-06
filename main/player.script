@@ -2,6 +2,8 @@
 -- Movement: arrow keys / WASD / touch drag
 -- Attack: J = punch, K = kick
 
+local net = require "main.net"
+
 local MOVE_SPEED = 200
 local ATTACK_RANGE = 120
 local ATTACK_DAMAGE = 10
@@ -112,6 +114,22 @@ function update(self, dt)
 	local pos = go.get_position()
 	pos.z = (MAX_Y - pos.y) / (MAX_Y - MIN_Y)
 	go.set_position(pos)
+
+	-- Send position to network
+	if net.in_match then
+		local anim = "idle"
+		if self.attacking then
+			anim = self.current_anim:match("_(.+)$") or "idle"
+		elseif self.input_x ~= 0 or self.input_y ~= 0 then
+			anim = "walk"
+		end
+		net.send(net.OP_MOVE, {
+			x = math.floor(pos.x),
+			y = math.floor(pos.y),
+			anim = anim,
+			hflip = not self.facing_right,
+		})
+	end
 
 	msg.post("/game", "player_moved", { delta_x = self.move_delta_x })
 end
