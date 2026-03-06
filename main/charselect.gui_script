@@ -1,0 +1,151 @@
+-- Character selection screen
+
+local CHARACTERS = {
+	{ id = "avshalom", node = "char_avshalom" },
+	{ id = "billionaire", node = "char_billionaire" },
+	{ id = "david_bowie", node = "char_david_bowie" },
+	{ id = "nicki_minaj", node = "char_nicki_minaj" },
+	{ id = "ninja", node = "char_ninja" },
+	{ id = "trump", node = "char_trump" },
+	{ id = "uri", node = "char_uri" },
+}
+
+-- Spacing for dynamic character grid (second row)
+local DYN_START_X = 112
+local DYN_Y = 130
+local DYN_SPACING = 152
+local DYN_SIZE = 168
+
+-- Random colors for dynamic character boxes
+local DYN_COLORS = {
+	vmath.vector4(0.8, 0.3, 0.3, 1),
+	vmath.vector4(0.3, 0.8, 0.3, 1),
+	vmath.vector4(0.3, 0.3, 0.8, 1),
+	vmath.vector4(0.8, 0.8, 0.3, 1),
+	vmath.vector4(0.8, 0.3, 0.8, 1),
+	vmath.vector4(0.3, 0.8, 0.8, 1),
+}
+
+function init(self)
+	self.active = false
+	self.dynamic_chars = {}
+	self.dynamic_nodes = {}
+
+	-- Start hidden
+	gui.set_enabled(gui.get_node("bg"), false)
+	for _, char in ipairs(CHARACTERS) do
+		gui.set_enabled(gui.get_node(char.node), false)
+	end
+end
+
+function final(self)
+	msg.post(".", "release_input_focus")
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == hash("show") then
+		self.active = true
+		gui.set_enabled(gui.get_node("bg"), true)
+		for _, char in ipairs(CHARACTERS) do
+			gui.set_enabled(gui.get_node(char.node), true)
+		end
+		for _, entry in ipairs(self.dynamic_chars) do
+			gui.set_enabled(entry.box_node, true)
+			gui.set_enabled(entry.text_node, true)
+		end
+		msg.post(".", "acquire_input_focus")
+
+	elseif message_id == hash("new_character_loaded") then
+		local char_id = message.char_id
+		local atlas = message.atlas
+		local index = #self.dynamic_chars + 1
+		local color_idx = ((index - 1) % #DYN_COLORS) + 1
+
+		-- Create box node for this character
+		local x = DYN_START_X + (index - 1) * DYN_SPACING
+		local pos = vmath.vector3(x, DYN_Y, 0)
+		local size = vmath.vector3(DYN_SIZE, DYN_SIZE, 0)
+
+		local box = gui.new_box_node(pos, size)
+		gui.set_color(box, vmath.vector4(1, 1, 1, 1))
+
+		-- Try to use the portrait texture from the loader
+		local portrait = _G._char_portraits and _G._char_portraits[char_id]
+		if portrait then
+			local tex_id = "portrait_" .. char_id
+			if gui.new_texture(tex_id, portrait.width, portrait.height, "rgba", portrait.buffer) then
+				gui.set_texture(box, tex_id)
+			end
+		else
+			-- Fallback: colored box with label
+			gui.set_color(box, DYN_COLORS[color_idx])
+			gui.set_texture(box, "game")
+			gui.play_flipbook(box, "white")
+		end
+
+		-- Create text label with character name
+		local label = gui.new_text_node(vmath.vector3(0, -DYN_SIZE / 2 - 12, 0), char_id:gsub("_", " "))
+		gui.set_font(label, "system_font")
+		gui.set_color(label, vmath.vector4(1, 1, 1, 1))
+		gui.set_parent(label, box)
+
+		-- Hide if menu is not active
+		if not self.active then
+			gui.set_enabled(box, false)
+			gui.set_enabled(label, false)
+		end
+
+		table.insert(self.dynamic_chars, {
+			id = char_id,
+			atlas = atlas,
+			box_node = box,
+			text_node = label,
+		})
+	end
+end
+
+function on_input(self, action_id, action)
+	if not self.active then return false end
+	if action_id ~= hash("touch") or not action.pressed then
+		return true
+	end
+
+	-- Check local characters
+	for _, char in ipairs(CHARACTERS) do
+		local node = gui.get_node(char.node)
+		if gui.pick_node(node, action.x, action.y) then
+			self.active = false
+			msg.post("/player", "select_character", { char_prefix = char.id })
+			hide_all(self)
+			msg.post(".", "release_input_focus")
+			return true
+		end
+	end
+
+	-- Check dynamic characters
+	for _, entry in ipairs(self.dynamic_chars) do
+		if gui.pick_node(entry.box_node, action.x, action.y) then
+			self.active = false
+			msg.post("/player", "select_character", {
+				char_prefix = entry.id,
+				atlas = entry.atlas,
+			})
+			hide_all(self)
+			msg.post(".", "release_input_focus")
+			return true
+		end
+	end
+
+	return true
+end
+
+function hide_all(self)
+	gui.set_enabled(gui.get_node("bg"), false)
+	for _, c in ipairs(CHARACTERS) do
+		gui.set_enabled(gui.get_node(c.node), false)
+	end
+	for _, entry in ipairs(self.dynamic_chars) do
+		gui.set_enabled(entry.box_node, false)
+		gui.set_enabled(entry.text_node, false)
+	end
+end

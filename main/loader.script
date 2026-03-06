@@ -1,0 +1,292 @@
+-- Loader script: downloads new character spritesheets from GCS at game start
+-- Downloads metadata.json for animation order, then composite spritesheet
+-- Caches downloaded data to device storage for next launch
+
+local GCS_LIST = "https://storage.googleapis.com/storage/v1/b/defold/o?prefix=spritesheets/&fields=items(name)"
+local GCS_BASE = "https://storage.googleapis.com/defold/spritesheets/"
+
+-- Default fallbacks
+local DEFAULT_FRAME_SIZE = 424
+local DEFAULT_ANIMS = {"idle", "walk", "punch", "kick"}
+local DEFAULT_FPA = 4
+
+-- Characters already bundled locally
+local LOCAL_CHARS = {
+	avshalom = true, billionaire = true, ["david-bowie"] = true,
+	["nicki-minaj"] = true, ninja = true, trump = true, uri = true,
+}
+
+local SAVE_ID = "ourcade"
+
+local function get_cache_path(filename)
+	return sys.get_save_file(SAVE_ID, filename)
+end
+
+local function save_binary(path, data)
+	local f = io.open(path, "wb")
+	if f then
+		f:write(data)
+		f:close()
+		return true
+	end
+	return false
+end
+
+local function load_binary(path)
+	local f = io.open(path, "rb")
+	if f then
+		local data = f:read("*a")
+		f:close()
+		return data
+	end
+	return nil
+end
+
+local function create_character_atlas(self, char_name, img, anims, frame_size, frames_per_anim)
+	local char_id = char_name:gsub("-", "_")
+	local ts = os.time()
+	local f = frame_size
+	local fpa = frames_per_anim
+
+	local tex_w = img.width
+	local tex_h = img.height
+	print("Loader: creating atlas for '" .. char_id .. "' (" .. tex_w .. "x" .. tex_h .. ") anims: " .. table.concat(anims, ","))
+
+	-- Create buffer from image data
+	local bpp = (img.type == image.TYPE_RGBA) and 4 or 3
+	local buf = buffer.create(tex_w * tex_h, {
+		{name = hash("rgba"), type = buffer.VALUE_TYPE_UINT8, count = 4}
+	})
+	local stream = buffer.get_stream(buf, hash("rgba"))
+
+	if bpp == 4 then
+		for i = 1, #img.buffer do
+			stream[i] = img.buffer:byte(i)
+		end
+	else
+		local si = 1
+		for i = 1, tex_w * tex_h do
+			local idx = (i - 1) * 3 + 1
+			stream[si] = img.buffer:byte(idx)
+			stream[si + 1] = img.buffer:byte(idx + 1)
+			stream[si + 2] = img.buffer:byte(idx + 2)
+			stream[si + 3] = 255
+			si = si + 4
+		end
+	end
+
+	-- Extract first frame portrait for character select menu
+	local portrait_rows = {}
+	for row = 0, f - 1 do
+		local row_pixels = {}
+		for col = 0, f - 1 do
+			local si = (row * tex_w + col) * 4
+			row_pixels[col + 1] = string.char(stream[si + 1], stream[si + 2], stream[si + 3], stream[si + 4])
+		end
+		portrait_rows[row + 1] = table.concat(row_pixels)
+	end
+	_G._char_portraits = _G._char_portraits or {}
+	_G._char_portraits[char_id] = {
+		buffer = table.concat(portrait_rows),
+		width = f,
+		height = f,
+	}
+
+	-- Create texture
+	local tex_path = resource.create_texture("/dynamic_" .. char_id .. "_" .. ts .. ".texturec", {
+		type = graphics.TEXTURE_TYPE_2D,
+		width = tex_w,
+		height = tex_h,
+		format = graphics.TEXTURE_FORMAT_RGBA,
+	}, buf)
+
+	if not tex_path then
+		print("Loader: failed to create texture for " .. char_id)
+		return
+	end
+
+	-- Build geometries: one per frame in the grid
+	local geometries = {}
+	local cols = math.floor(tex_w / f)
+	local rows = math.floor(tex_h / f)
+	for row = 0, rows - 1 do
+		for col = 0, cols - 1 do
+			local x0 = col * f
+			local y0 = row * f
+			local x1 = x0 + f
+			local y1 = y0 + f
+			table.insert(geometries, {
+				id = char_id .. "_frame_" .. (#geometries),
+				width = f,
+				height = f,
+				pivot_x = 0.5,
+				pivot_y = 0.5,
+				vertices = {0, 0, 0, f, f, f, f, 0},
+				uvs = {x0, y0, x0, y1, x1, y1, x1, y0},
+				indices = {0, 1, 2, 0, 2, 3},
+			})
+		end
+	end
+
+	-- Create animations (one row per animation from metadata)
+	local animations = {}
+	for i, anim in ipairs(anims) do
+		if i <= rows then
+			table.insert(animations, {
+				id = char_id .. "_" .. anim,
+				width = f,
+				height = f,
+				frame_start = (i - 1) * cols + 1,
+				frame_end = (i - 1) * cols + cols + 1,
+				playback = (anim == "idle" or anim == "walk")
+					and go.PLAYBACK_LOOP_FORWARD
+					or go.PLAYBACK_ONCE_FORWARD,
+				fps = anim == "idle" and 8 or (anim == "walk" and 10 or 12),
+				flip_horizontal = false,
+				flip_vertical = true,
+			})
+		end
+	end
+
+	local atlas_path = resource.create_atlas("/dynamic_" .. char_id .. "_" .. ts .. ".texturesetc", {
+		texture = tex_path,
+		animations = animations,
+		geometries = geometries,
+	})
+
+	if atlas_path then
+		print("Loader: character '" .. char_id .. "' ready!")
+		local load_msg = { char_id = char_id, atlas = atlas_path }
+		msg.post("/game", "new_character_loaded", load_msg)
+		msg.post("/charselect_gui#gui", "new_character_loaded", load_msg)
+	else
+		print("Loader: failed to create atlas for " .. char_id)
+	end
+end
+
+local function load_from_cache(self, char_name, meta)
+	local img_path = get_cache_path(char_name .. "_composite.png")
+	local raw = load_binary(img_path)
+	if not raw then
+		print("Loader: cache miss (image) for " .. char_name)
+		return false
+	end
+
+	local img = image.load(raw, true)
+	if not img then
+		print("Loader: cached image decode failed for " .. char_name)
+		return false
+	end
+
+	print("Loader: loading '" .. char_name .. "' from cache")
+	create_character_atlas(self, char_name, img, meta.anims, meta.frame_size, meta.fpa)
+	return true
+end
+
+local function cache_and_create(self, char_name, raw_png, anims, frame_size, fpa)
+	-- Save image to device
+	local img_path = get_cache_path(char_name .. "_composite.png")
+	save_binary(img_path, raw_png)
+
+	-- Save metadata to device
+	local meta_path = get_cache_path(char_name .. "_meta.dat")
+	sys.save(meta_path, { anims = anims, frame_size = frame_size, fpa = fpa })
+
+	print("Loader: cached '" .. char_name .. "' to device")
+
+	-- Decode and create atlas
+	local img = image.load(raw_png, true)
+	if img then
+		create_character_atlas(self, char_name, img, anims, frame_size, fpa)
+	else
+		print("Loader: failed to decode composite for " .. char_name)
+	end
+end
+
+local function download_composite(self, char_name, anims, frame_size, frames_per_anim)
+	local url = GCS_BASE .. char_name .. "_composite.png?t=" .. os.time()
+	local cn = char_name
+	print("Loader: downloading composite for '" .. cn .. "'")
+
+	http.request(url, "GET", function(self, id, response)
+		if response.status == 200 then
+			cache_and_create(self, cn, response.response, anims, frame_size, frames_per_anim)
+		else
+			print("Loader: composite download failed " .. tostring(response.status) .. " for " .. cn)
+		end
+	end, {["Cache-Control"] = "no-cache, no-store", ["Pragma"] = "no-cache"})
+end
+
+local function load_character(self, char_name)
+	-- Check cache first
+	local meta_path = get_cache_path(char_name .. "_meta.dat")
+	local meta = sys.load(meta_path)
+	if meta and meta.anims then
+		if load_from_cache(self, char_name, meta) then
+			return
+		end
+	end
+
+	-- Download metadata.json first to get animation order
+	local meta_url = GCS_BASE .. char_name .. "/metadata.json?t=" .. os.time()
+	local cn = char_name
+	print("Loader: fetching metadata for '" .. cn .. "'")
+
+	http.request(meta_url, "GET", function(self, id, response)
+		local anims = DEFAULT_ANIMS
+		local frame_size = DEFAULT_FRAME_SIZE
+		local fpa = DEFAULT_FPA
+
+		if response.status == 200 then
+			local ok, server_meta = pcall(json.decode, response.response)
+			if ok and server_meta then
+				if server_meta.animations then
+					anims = server_meta.animations
+					print("Loader: '" .. cn .. "' animations: " .. table.concat(anims, ", "))
+				end
+				if server_meta.frame_size then
+					frame_size = server_meta.frame_size
+				end
+				if server_meta.frames_per_anim then
+					fpa = server_meta.frames_per_anim
+				end
+			end
+		else
+			print("Loader: no metadata for '" .. cn .. "', using defaults")
+		end
+
+		download_composite(self, cn, anims, frame_size, fpa)
+	end, {["Cache-Control"] = "no-cache, no-store", ["Pragma"] = "no-cache"})
+end
+
+local function on_listing(self, body)
+	local data = json.decode(body)
+	if not data or not data.items then
+		print("Loader: no items in listing")
+		return
+	end
+
+	-- Find unique remote character names
+	local chars = {}
+	for _, item in ipairs(data.items) do
+		local char = item.name:match("spritesheets/([^/]+)/")
+		if char and not LOCAL_CHARS[char] and not chars[char] then
+			chars[char] = true
+		end
+	end
+
+	for char_name, _ in pairs(chars) do
+		load_character(self, char_name)
+	end
+end
+
+function init(self)
+	print("Loader: fetching remote character list...")
+	http.request(GCS_LIST .. "&t=" .. os.time(), "GET", function(self, id, response)
+		if response.status == 200 then
+			on_listing(self, response.response)
+		else
+			print("Loader: failed to fetch listing, status " .. tostring(response.status))
+		end
+	end, {["Cache-Control"] = "no-cache, no-store", ["Pragma"] = "no-cache"})
+end

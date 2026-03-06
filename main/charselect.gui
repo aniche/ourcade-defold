@@ -1,0 +1,288 @@
+script: "/main/charselect.gui_script"
+fonts {
+  name: "system_font"
+  font: "/builtins/fonts/default.font"
+}
+textures {
+  name: "game"
+  texture: "/main/game.atlas"
+}
+background_color {
+  x: 0.0
+  y: 0.0
+  z: 0.0
+  w: 0.0
+}
+nodes {
+  position {
+    x: 568.0
+    y: 320.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 1136.0
+    y: 640.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  type: TYPE_BOX
+  texture: "game/white"
+  id: "bg"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_STRETCH
+  inherit_alpha: true
+  alpha: 0.85
+  size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 568.0
+    y: 520.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 600.0
+    y: 60.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 1.0
+    y: 0.85
+    z: 0.2
+    w: 1.0
+  }
+  type: TYPE_TEXT
+  text: "CHOOSE YOUR FIGHTER"
+  font: "system_font"
+  id: "title"
+  parent: "bg"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+}
+nodes {
+  position {
+    x: 112.0
+    y: 300.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 168.0
+    y: 168.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+  type: TYPE_BOX
+  texture: "game/avshalom_portrait"
+  id: "char_avshalom"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+  size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 264.0
+    y: 300.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 168.0
+    y: 168.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+  type: TYPE_BOX
+  texture: "game/billionaire_portrait"
+  id: "char_billionaire"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+  size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 416.0
+    y: 300.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 168.0
+    y: 168.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+  type: TYPE_BOX
+  texture: "game/david_bowie_portrait"
+  id: "char_david_bowie"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+  size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 568.0
+    y: 300.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 168.0
+    y: 168.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+  type: TYPE_BOX
+  texture: "game/nicki_minaj_portrait"
+  id: "char_nicki_minaj"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+  size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 720.0
+    y: 300.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 168.0
+    y: 168.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+  type: TYPE_BOX
+  texture: "game/ninja_portrait"
+  id: "char_ninja"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+  size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 872.0
+    y: 300.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 168.0
+    y: 168.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+  type: TYPE_BOX
+  texture: "game/trump_portrait"
+  id: "char_trump"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+  size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 1024.0
+    y: 300.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 168.0
+    y: 168.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+  type: TYPE_BOX
+  texture: "game/uri_portrait"
+  id: "char_uri"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+  size_mode: SIZE_MODE_MANUAL
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT

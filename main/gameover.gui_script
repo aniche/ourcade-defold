@@ -1,0 +1,49 @@
+-- Game over screen with score and restart button
+
+function init(self)
+	self.active = false
+	-- Start hidden
+	gui.set_enabled(gui.get_node("bg"), false)
+	gui.set_enabled(gui.get_node("title"), false)
+	gui.set_enabled(gui.get_node("score_text"), false)
+	gui.set_enabled(gui.get_node("btn_restart"), false)
+end
+
+function final(self)
+	msg.post(".", "release_input_focus")
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == hash("show") then
+		self.active = true
+		gui.set_enabled(gui.get_node("bg"), true)
+		gui.set_enabled(gui.get_node("title"), true)
+		gui.set_enabled(gui.get_node("score_text"), true)
+		gui.set_enabled(gui.get_node("btn_restart"), true)
+
+		if message.score then
+			gui.set_text(gui.get_node("score_text"), "Score: " .. tostring(message.score))
+		end
+
+		msg.post(".", "acquire_input_focus")
+	end
+end
+
+function on_input(self, action_id, action)
+	if not self.active then return false end
+	if action_id ~= hash("touch") or not action.pressed then
+		return true
+	end
+
+	local btn = gui.get_node("btn_restart")
+	if gui.pick_node(btn, action.x, action.y) then
+		self.active = false
+		msg.post(".", "release_input_focus")
+
+		-- Reload the collection proxy or use sys.reboot to restart
+		msg.post("@system:", "reboot")
+		return true
+	end
+
+	return true
+end

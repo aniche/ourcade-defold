@@ -1,0 +1,195 @@
+-- Player character script
+-- Movement: arrow keys / WASD / touch drag
+-- Attack: J = punch, K = kick
+
+local MOVE_SPEED = 200
+local ATTACK_RANGE = 120
+local ATTACK_DAMAGE = 10
+local ATTACK_COOLDOWN = 0.4
+local MAX_HP = 500
+local HIT_FLASH_DURATION = 0.15
+local DEFAULT_CHAR = "ninja"
+local HP_BAR_WIDTH = 300
+
+-- Play area bounds (bottom third of 1136x640 landscape screen)
+local MIN_X = 50
+local MAX_X = 1086
+local MIN_Y = 50
+local MAX_Y = 210
+
+local function update_hp_bar(self)
+	local pct = math.max(0, self.hp / MAX_HP)
+	local bar_w = HP_BAR_WIDTH * pct
+	go.set("#hp_bar", "size", vmath.vector3(bar_w, 20, 0))
+end
+
+local function play_anim(self, name)
+	local full_name = self.char_prefix .. "_" .. name
+	if self.current_anim ~= full_name then
+		self.current_anim = full_name
+		local done_cb = nil
+		if name == "punch" or name == "kick" then
+			done_cb = function()
+				self.attacking = false
+				play_anim(self, "idle")
+			end
+		end
+		sprite.play_flipbook("#sprite", full_name, done_cb)
+	end
+end
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+
+	self.hp = MAX_HP
+	self.alive = true
+	self.attacking = false
+	self.attack_timer = 0
+	self.hit_flash_timer = 0
+	self.facing_right = true
+	self.waiting = true
+	self.char_prefix = DEFAULT_CHAR
+
+	self.input_x = 0
+	self.input_y = 0
+	self.move_delta_x = 0
+
+	self.current_anim = ""
+	play_anim(self, "idle")
+
+	local s = 0.336
+	go.set_scale(vmath.vector3(s, s, 1))
+
+	-- Health bar colors
+	go.set("#hp_bg", "tint", vmath.vector4(0.2, 0.2, 0.2, 0.8))
+	go.set("#hp_bar", "tint", vmath.vector4(0.1, 0.8, 0.1, 1))
+end
+
+function update(self, dt)
+	if not self.alive or self.waiting then return end
+
+	if self.attack_timer > 0 then
+		self.attack_timer = self.attack_timer - dt
+	end
+
+	if self.hit_flash_timer > 0 then
+		self.hit_flash_timer = self.hit_flash_timer - dt
+		if self.hit_flash_timer <= 0 then
+			go.set("#sprite", "tint", vmath.vector4(1, 1, 1, 1))
+		end
+	end
+
+	self.move_delta_x = 0
+	if not self.attacking then
+		local dx = self.input_x
+		local dy = self.input_y
+		local moving = dx ~= 0 or dy ~= 0
+
+		if moving then
+			local pos = go.get_position()
+			local old_x = pos.x
+			pos.x = pos.x + dx * MOVE_SPEED * dt
+			pos.y = pos.y + dy * MOVE_SPEED * dt
+			pos.x = math.max(MIN_X, math.min(MAX_X, pos.x))
+			pos.y = math.max(MIN_Y, math.min(MAX_Y, pos.y))
+			go.set_position(pos)
+			self.move_delta_x = pos.x - old_x
+
+			if dx > 0 then
+				self.facing_right = true
+				sprite.set_hflip("#sprite", false)
+			elseif dx < 0 then
+				self.facing_right = false
+				sprite.set_hflip("#sprite", true)
+			end
+			play_anim(self, "walk")
+		else
+			play_anim(self, "idle")
+		end
+	end
+
+	-- Depth sort: lower Y = closer to camera = higher Z
+	local pos = go.get_position()
+	pos.z = (MAX_Y - pos.y) / (MAX_Y - MIN_Y)
+	go.set_position(pos)
+
+	msg.post("/game", "player_moved", { delta_x = self.move_delta_x })
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == hash("take_damage") then
+		if not self.alive then return end
+		self.hp = self.hp - message.damage
+		update_hp_bar(self)
+
+		go.set("#sprite", "tint", vmath.vector4(1, 0.3, 0.3, 1))
+		self.hit_flash_timer = HIT_FLASH_DURATION
+
+		if self.hp <= 0 then
+			self.hp = 0
+			self.alive = false
+			update_hp_bar(self)
+			msg.post("/game", "player_died")
+			go.set("#sprite", "tint", vmath.vector4(0.3, 0.3, 0.3, 0.5))
+		end
+	elseif message_id == hash("select_character") then
+		self.char_prefix = message.char_prefix
+		if message.atlas then
+			go.set("#sprite", "image", message.atlas)
+		end
+		self.waiting = false
+		self.current_anim = ""
+		play_anim(self, "idle")
+		msg.post("/game", "player_char_selected", { char_id = self.char_prefix })
+		msg.post("/game", "game_start")
+	elseif message_id == hash("virtual_input") then
+		self.input_x = message.x
+		self.input_y = message.y
+	elseif message_id == hash("virtual_punch") then
+		if self.attack_timer <= 0 and not self.attacking then
+			self.attacking = true
+			self.attack_timer = ATTACK_COOLDOWN
+			play_anim(self, "punch")
+			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE })
+		end
+	elseif message_id == hash("virtual_kick") then
+		if self.attack_timer <= 0 and not self.attacking then
+			self.attacking = true
+			self.attack_timer = ATTACK_COOLDOWN
+			play_anim(self, "kick")
+			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE })
+		end
+	end
+end
+
+function on_input(self, action_id, action)
+	if not self.alive or self.waiting then return end
+
+	if action_id == hash("up") then
+		if action.pressed then self.input_y = 1
+		elseif action.released then self.input_y = 0 end
+	elseif action_id == hash("down") then
+		if action.pressed then self.input_y = -1
+		elseif action.released then self.input_y = 0 end
+	elseif action_id == hash("left") then
+		if action.pressed then self.input_x = -1
+		elseif action.released then self.input_x = 0 end
+	elseif action_id == hash("right") then
+		if action.pressed then self.input_x = 1
+		elseif action.released then self.input_x = 0 end
+	elseif action_id == hash("punch") then
+		if action.pressed and self.attack_timer <= 0 and not self.attacking then
+			self.attacking = true
+			self.attack_timer = ATTACK_COOLDOWN
+			play_anim(self, "punch")
+			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE })
+		end
+	elseif action_id == hash("kick") then
+		if action.pressed and self.attack_timer <= 0 and not self.attacking then
+			self.attacking = true
+			self.attack_timer = ATTACK_COOLDOWN
+			play_anim(self, "kick")
+			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE })
+		end
+	end
+end

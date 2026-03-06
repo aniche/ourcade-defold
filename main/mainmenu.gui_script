@@ -1,0 +1,34 @@
+-- Main menu screen
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+	self.active = true
+end
+
+function final(self)
+	msg.post(".", "release_input_focus")
+end
+
+function on_input(self, action_id, action)
+	if not self.active then return false end
+	if action_id ~= hash("touch") or not action.pressed then
+		return true
+	end
+
+	local btn = gui.get_node("btn_start")
+	if gui.pick_node(btn, action.x, action.y) then
+		self.active = false
+
+		-- Hide main menu
+		gui.set_enabled(gui.get_node("bg"), false)
+		gui.set_enabled(gui.get_node("btn_start"), false)
+
+		-- Tell charselect to show
+		msg.post("/charselect_gui#gui", "show")
+
+		msg.post(".", "release_input_focus")
+		return true
+	end
+
+	return true
+end

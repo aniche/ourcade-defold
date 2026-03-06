@@ -1,0 +1,611 @@
+animations {
+  id: "avshalom_idle"
+  images {
+    image: "/assets/spritesheets/avshalom/frames/idle_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/avshalom/frames/idle_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/avshalom/frames/idle_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/avshalom/frames/idle_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 8
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "avshalom_walk"
+  images {
+    image: "/assets/spritesheets/avshalom/frames/walk_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/avshalom/frames/walk_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/avshalom/frames/walk_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/avshalom/frames/walk_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 10
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "avshalom_punch"
+  images {
+    image: "/assets/spritesheets/avshalom/frames/punch_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/avshalom/frames/punch_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/avshalom/frames/punch_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/avshalom/frames/punch_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "avshalom_kick"
+  images {
+    image: "/assets/spritesheets/avshalom/frames/kick_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/avshalom/frames/kick_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/avshalom/frames/kick_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/avshalom/frames/kick_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "billionaire_idle"
+  images {
+    image: "/assets/spritesheets/billionaire/frames/idle_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/billionaire/frames/idle_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/billionaire/frames/idle_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/billionaire/frames/idle_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 8
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "billionaire_walk"
+  images {
+    image: "/assets/spritesheets/billionaire/frames/walk_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/billionaire/frames/walk_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/billionaire/frames/walk_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/billionaire/frames/walk_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 10
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "billionaire_punch"
+  images {
+    image: "/assets/spritesheets/billionaire/frames/punch_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/billionaire/frames/punch_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/billionaire/frames/punch_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/billionaire/frames/punch_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "billionaire_kick"
+  images {
+    image: "/assets/spritesheets/billionaire/frames/kick_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/billionaire/frames/kick_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/billionaire/frames/kick_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/billionaire/frames/kick_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "david_bowie_idle"
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/idle_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/idle_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/idle_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/idle_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 8
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "david_bowie_walk"
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/walk_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/walk_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/walk_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/walk_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 10
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "david_bowie_punch"
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/punch_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/punch_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/punch_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/punch_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "david_bowie_kick"
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/kick_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/kick_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/kick_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/kick_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "nicki_minaj_idle"
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/idle_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/idle_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/idle_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/idle_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 8
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "nicki_minaj_walk"
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/walk_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/walk_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/walk_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/walk_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 10
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "nicki_minaj_punch"
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/punch_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/punch_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/punch_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/punch_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "nicki_minaj_kick"
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/kick_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/kick_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/kick_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/kick_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "ninja_idle"
+  images {
+    image: "/assets/spritesheets/ninja/frames/idle_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/ninja/frames/idle_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/ninja/frames/idle_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/ninja/frames/idle_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 8
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "ninja_walk"
+  images {
+    image: "/assets/spritesheets/ninja/frames/walk_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/ninja/frames/walk_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/ninja/frames/walk_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/ninja/frames/walk_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 10
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "ninja_punch"
+  images {
+    image: "/assets/spritesheets/ninja/frames/punch_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/ninja/frames/punch_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/ninja/frames/punch_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/ninja/frames/punch_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "ninja_kick"
+  images {
+    image: "/assets/spritesheets/ninja/frames/kick_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/ninja/frames/kick_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/ninja/frames/kick_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/ninja/frames/kick_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "trump_idle"
+  images {
+    image: "/assets/spritesheets/trump/frames/idle_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/trump/frames/idle_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/trump/frames/idle_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/trump/frames/idle_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 8
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "trump_walk"
+  images {
+    image: "/assets/spritesheets/trump/frames/walk_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/trump/frames/walk_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/trump/frames/walk_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/trump/frames/walk_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 10
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "trump_punch"
+  images {
+    image: "/assets/spritesheets/trump/frames/punch_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/trump/frames/punch_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/trump/frames/punch_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/trump/frames/punch_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "trump_kick"
+  images {
+    image: "/assets/spritesheets/trump/frames/kick_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/trump/frames/kick_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/trump/frames/kick_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/trump/frames/kick_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "uri_idle"
+  images {
+    image: "/assets/spritesheets/uri/frames/idle_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/uri/frames/idle_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/uri/frames/idle_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/uri/frames/idle_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 8
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "uri_walk"
+  images {
+    image: "/assets/spritesheets/uri/frames/walk_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/uri/frames/walk_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/uri/frames/walk_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/uri/frames/walk_3.png"
+  }
+  playback: PLAYBACK_LOOP_FORWARD
+  fps: 10
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "uri_punch"
+  images {
+    image: "/assets/spritesheets/uri/frames/punch_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/uri/frames/punch_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/uri/frames/punch_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/uri/frames/punch_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "uri_kick"
+  images {
+    image: "/assets/spritesheets/uri/frames/kick_0.png"
+  }
+  images {
+    image: "/assets/spritesheets/uri/frames/kick_1.png"
+  }
+  images {
+    image: "/assets/spritesheets/uri/frames/kick_2.png"
+  }
+  images {
+    image: "/assets/spritesheets/uri/frames/kick_3.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 12
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "avshalom_portrait"
+  images {
+    image: "/assets/spritesheets/avshalom/frames/idle_0.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 1
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "billionaire_portrait"
+  images {
+    image: "/assets/spritesheets/billionaire/frames/idle_0.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 1
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "david_bowie_portrait"
+  images {
+    image: "/assets/spritesheets/david-bowie/frames/idle_0.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 1
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "nicki_minaj_portrait"
+  images {
+    image: "/assets/spritesheets/nicki-minaj/frames/idle_0.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 1
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "ninja_portrait"
+  images {
+    image: "/assets/spritesheets/ninja/frames/idle_0.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 1
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "trump_portrait"
+  images {
+    image: "/assets/spritesheets/trump/frames/idle_0.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 1
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "uri_portrait"
+  images {
+    image: "/assets/spritesheets/uri/frames/idle_0.png"
+  }
+  playback: PLAYBACK_ONCE_FORWARD
+  fps: 1
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+images {
+  image: "/assets/white.png"
+}
+images {
+  image: "/assets/circle.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

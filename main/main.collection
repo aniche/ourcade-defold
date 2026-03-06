@@ -1,0 +1,133 @@
+name: "main"
+scale_along_z: 0
+embedded_instances {
+  id: "camera"
+  data: "embedded_components {\n"
+  "  id: \"camera\"\n"
+  "  type: \"camera\"\n"
+  "  data: \"aspect_ratio: 1.0\\n"
+  "fov: 0.7854\\n"
+  "near_z: -2.0\\n"
+  "far_z: 1.0\\n"
+  "orthographic_projection: 1\\n"
+  "orthographic_mode: ORTHO_MODE_AUTO_COVER\\n"
+  "\"\n"
+  "}\n"
+  ""
+  position {
+    x: 568.0
+    y: 320.0
+  }
+}
+embedded_instances {
+  id: "bg1"
+  data: "embedded_components {\n"
+  "  id: \"sprite\"\n"
+  "  type: \"sprite\"\n"
+  "  data: \"default_animation: \\\"background_telaviv\\\"\\n"
+  "material: \\\"/builtins/materials/sprite.material\\\"\\n"
+  "textures {\\n"
+  "  sampler: \\\"texture_sampler\\\"\\n"
+  "  texture: \\\"/main/bg.atlas\\\"\\n"
+  "}\\n"
+  "\"\n"
+  "}\n"
+  ""
+  position {
+    x: 574.0
+    y: 320.0
+    z: -0.5
+  }
+  scale3 {
+    x: 0.417
+    y: 0.417
+    z: 1.0
+  }
+}
+embedded_instances {
+  id: "bg2"
+  data: "embedded_components {\n"
+  "  id: \"sprite\"\n"
+  "  type: \"sprite\"\n"
+  "  data: \"default_animation: \\\"background_telaviv\\\"\\n"
+  "material: \\\"/builtins/materials/sprite.material\\\"\\n"
+  "textures {\\n"
+  "  sampler: \\\"texture_sampler\\\"\\n"
+  "  texture: \\\"/main/bg.atlas\\\"\\n"
+  "}\\n"
+  "\"\n"
+  "}\n"
+  ""
+  position {
+    x: 1721.0
+    y: 320.0
+    z: -0.5
+  }
+  scale3 {
+    x: 0.417
+    y: 0.417
+    z: 1.0
+  }
+}
+embedded_instances {
+  id: "game"
+  data: "components {\n"
+  "  id: \"script\"\n"
+  "  component: \"/main/main.script\"\n"
+  "}\n"
+  "embedded_components {\n"
+  "  id: \"enemy_factory\"\n"
+  "  type: \"factory\"\n"
+  "  data: \"prototype: \\\"/main/enemy.go\\\"\\n"
+  "\"\n"
+  "}\n"
+  ""
+}
+embedded_instances {
+  id: "loader"
+  data: "components {\n"
+  "  id: \"script\"\n"
+  "  component: \"/main/loader.script\"\n"
+  "}\n"
+  ""
+}
+embedded_instances {
+  id: "controls_gui"
+  data: "components {\n"
+  "  id: \"gui\"\n"
+  "  component: \"/main/controls.gui\"\n"
+  "}\n"
+  ""
+}
+embedded_instances {
+  id: "mainmenu_gui"
+  data: "components {\n"
+  "  id: \"gui\"\n"
+  "  component: \"/main/mainmenu.gui\"\n"
+  "}\n"
+  ""
+}
+embedded_instances {
+  id: "charselect_gui"
+  data: "components {\n"
+  "  id: \"gui\"\n"
+  "  component: \"/main/charselect.gui\"\n"
+  "}\n"
+  ""
+}
+embedded_instances {
+  id: "gameover_gui"
+  data: "components {\n"
+  "  id: \"gui\"\n"
+  "  component: \"/main/gameover.gui\"\n"
+  "}\n"
+  ""
+}
+instances {
+  id: "player"
+  prototype: "/main/player.go"
+  position {
+    x: 200.0
+    y: 120.0
+  }
+}
