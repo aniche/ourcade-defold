@@ -29,6 +29,10 @@ local LOCAL_CHARACTERS = {
 	"nicki_minaj", "ninja", "trump", "uri",
 }
 
+local FEMALE_CHARS = {
+	nicki_minaj = true,
+}
+
 local function get_available_chars(self)
 	local available = {}
 	for _, entry in ipairs(self.spawn_pool) do
@@ -138,7 +142,7 @@ local function broadcast_enemy_state(self)
 	end
 end
 
-local function resolve_attack(self, attack_pos, damage, attack_range)
+local function resolve_attack(self, attack_pos, damage, attack_range, attack_type)
 	local nearest_id = nil
 	local nearest_dist = attack_range + 1
 	for enemy_id, _ in pairs(self.enemies) do
@@ -153,6 +157,7 @@ local function resolve_attack(self, attack_pos, damage, attack_range)
 	end
 	if nearest_id then
 		msg.post(nearest_id, "take_damage", { damage = damage })
+		msg.post("/player", "play_hit_sound", { type = attack_type or "punch" })
 
 		-- Broadcast hit to clients
 		local idx = self.enemy_idx_map[nearest_id]
@@ -254,7 +259,8 @@ local function handle_network_data(self, op_code, data, presence)
 				self.enemy_ids[data.idx] = nil
 				self.enemy_idx_map[id] = nil
 				self.enemy_count = self.enemy_count - 1
-				self.score = self.score + 1
+				self.score = self.score + 100
+				msg.post("/controls_gui#gui", "update_score", { score = self.score })
 				if _G._active_enemies then
 					for i, eid in ipairs(_G._active_enemies) do
 						if eid == id then table.remove(_G._active_enemies, i) break end
@@ -400,6 +406,8 @@ function on_message(self, message_id, message, sender)
 	elseif message_id == hash("enemy_killed") then
 		if message.id and self.enemies[message.id] then
 			local char_id = self.enemies[message.id]
+			local is_female = FEMALE_CHARS[char_id] or (_G._char_genders and _G._char_genders[char_id] == "female")
+			msg.post("/player", "play_death_sound", { female = is_female })
 			self.active_char_ids[char_id] = (self.active_char_ids[char_id] or 1) - 1
 			if self.active_char_ids[char_id] <= 0 then
 				self.active_char_ids[char_id] = nil
@@ -415,7 +423,8 @@ function on_message(self, message_id, message, sender)
 			self.enemy_idx_map[message.id] = nil
 			self.enemies[message.id] = nil
 			self.enemy_count = self.enemy_count - 1
-			self.score = self.score + 1
+			self.score = self.score + 100
+			msg.post("/controls_gui#gui", "update_score", { score = self.score })
 			if _G._active_enemies then
 				for i, eid in ipairs(_G._active_enemies) do
 					if eid == message.id then table.remove(_G._active_enemies, i) break end
@@ -442,7 +451,7 @@ function on_message(self, message_id, message, sender)
 			})
 		else
 			-- Host or single player: resolve locally
-			resolve_attack(self, message.pos, message.damage, message.range)
+			resolve_attack(self, message.pos, message.damage, message.range, message.type)
 		end
 	end
 end

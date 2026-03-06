@@ -10,6 +10,8 @@ function init(self)
 	self.btn_punch = gui.get_node("btn_punch")
 	self.btn_kick = gui.get_node("btn_kick")
 
+	self.score_text = gui.get_node("score_text")
+
 	self.joystick_active = false
 	self.visible = false
 	self.touch_origin_x = 0
@@ -22,6 +24,7 @@ function init(self)
 	gui.set_enabled(self.joystick_base, false)
 	gui.set_enabled(self.btn_punch, false)
 	gui.set_enabled(self.btn_kick, false)
+	gui.set_enabled(self.score_text, false)
 end
 
 function final(self)
@@ -34,11 +37,16 @@ function on_message(self, message_id, message, sender)
 		gui.set_enabled(self.joystick_base, true)
 		gui.set_enabled(self.btn_punch, true)
 		gui.set_enabled(self.btn_kick, true)
+		gui.set_enabled(self.score_text, true)
+		gui.set_text(self.score_text, "0")
 	elseif message_id == hash("hide") then
 		self.visible = false
 		gui.set_enabled(self.joystick_base, false)
 		gui.set_enabled(self.btn_punch, false)
 		gui.set_enabled(self.btn_kick, false)
+		gui.set_enabled(self.score_text, false)
+	elseif message_id == hash("update_score") then
+		gui.set_text(self.score_text, tostring(message.score))
 	end
 end
 

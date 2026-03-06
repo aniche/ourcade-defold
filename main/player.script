@@ -113,30 +113,32 @@ function update(self, dt)
 	end
 
 	self.move_delta_x = 0
-	if not self.attacking then
-		local dx = self.input_x
-		local dy = self.input_y
-		local moving = dx ~= 0 or dy ~= 0
+	local dx = self.input_x
+	local dy = self.input_y
+	local moving = dx ~= 0 or dy ~= 0
 
-		if moving then
-			local pos = go.get_position()
-			local old_x = pos.x
-			pos.x = pos.x + dx * MOVE_SPEED * dt
-			pos.y = pos.y + dy * MOVE_SPEED * dt
-			pos.x = math.max(MIN_X, math.min(MAX_X, pos.x))
-			pos.y = math.max(MIN_Y, math.min(MAX_Y, pos.y))
-			go.set_position(pos)
-			self.move_delta_x = pos.x - old_x
+	if moving then
+		local pos = go.get_position()
+		local old_x = pos.x
+		pos.x = pos.x + dx * MOVE_SPEED * dt
+		pos.y = pos.y + dy * MOVE_SPEED * dt
+		pos.x = math.max(MIN_X, math.min(MAX_X, pos.x))
+		pos.y = math.max(MIN_Y, math.min(MAX_Y, pos.y))
+		go.set_position(pos)
+		self.move_delta_x = pos.x - old_x
 
-			if dx > 0 then
-				self.facing_right = true
-				sprite.set_hflip("#sprite", false)
-			elseif dx < 0 then
-				self.facing_right = false
-				sprite.set_hflip("#sprite", true)
-			end
+		if dx > 0 then
+			self.facing_right = true
+			sprite.set_hflip("#sprite", false)
+		elseif dx < 0 then
+			self.facing_right = false
+			sprite.set_hflip("#sprite", true)
+		end
+		if not self.attacking then
 			play_anim(self, "walk")
-		else
+		end
+	else
+		if not self.attacking then
 			play_anim(self, "idle")
 		end
 	end
@@ -206,14 +208,26 @@ function on_message(self, message_id, message, sender)
 			self.attacking = true
 			self.attack_timer = ATTACK_COOLDOWN
 			play_anim(self, "punch")
-			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE })
+			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE, type = "punch" })
 		end
 	elseif message_id == hash("virtual_kick") then
 		if self.attack_timer <= 0 and not self.attacking then
 			self.attacking = true
 			self.attack_timer = ATTACK_COOLDOWN
 			play_anim(self, "kick")
-			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE })
+			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE, type = "kick" })
+		end
+	elseif message_id == hash("play_hit_sound") then
+		if message.type == "kick" then
+			msg.post("#sfx_kick", "play_sound")
+		else
+			msg.post("#sfx_punch", "play_sound")
+		end
+	elseif message_id == hash("play_death_sound") then
+		if message.female then
+			msg.post("#sfx_female_dead", "play_sound")
+		else
+			msg.post("#sfx_man_dead", "play_sound")
 		end
 	end
 end
@@ -238,14 +252,14 @@ function on_input(self, action_id, action)
 			self.attacking = true
 			self.attack_timer = ATTACK_COOLDOWN
 			play_anim(self, "punch")
-			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE })
+			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE, type = "punch" })
 		end
 	elseif action_id == hash("kick") then
 		if action.pressed and self.attack_timer <= 0 and not self.attacking then
 			self.attacking = true
 			self.attack_timer = ATTACK_COOLDOWN
 			play_anim(self, "kick")
-			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE })
+			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE, type = "kick" })
 		end
 	end
 end

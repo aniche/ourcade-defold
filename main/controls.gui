@@ -1,4 +1,8 @@
 script: "/main/controls.gui_script"
+fonts {
+  name: "system_font"
+  font: "/main/game_font.font"
+}
 textures {
   name: "game"
   texture: "/main/game.atlas"
@@ -129,6 +133,48 @@ nodes {
   inherit_alpha: true
   alpha: 0.7
   size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 20.0
+    y: 620.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 400.0
+    y: 40.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+  type: TYPE_TEXT
+  text: "0"
+  font: "system_font"
+  id: "score_text"
+  pivot: PIVOT_W
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+  outline {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  shadow {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT

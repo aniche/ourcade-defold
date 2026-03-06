@@ -256,6 +256,11 @@ local function load_character(self, char_name)
 					_G._char_heights[char_id] = tonumber(server_meta.height)
 					print("Loader: '" .. cn .. "' height: " .. server_meta.height .. "cm")
 				end
+				if server_meta.gender and server_meta.gender ~= "" then
+					local char_id = cn:gsub("-", "_")
+					_G._char_genders = _G._char_genders or {}
+					_G._char_genders[char_id] = server_meta.gender
+				end
 			end
 		else
 			print("Loader: no metadata for '" .. cn .. "', using defaults")

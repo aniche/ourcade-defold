@@ -2,6 +2,22 @@ components {
   id: "script"
   component: "/main/player.script"
 }
+components {
+  id: "sfx_punch"
+  component: "/assets/sounds/punch.sound"
+}
+components {
+  id: "sfx_kick"
+  component: "/assets/sounds/kick.sound"
+}
+components {
+  id: "sfx_man_dead"
+  component: "/assets/sounds/man-dead.sound"
+}
+components {
+  id: "sfx_female_dead"
+  component: "/assets/sounds/female-dead.sound"
+}
 embedded_components {
   id: "shadow"
   type: "sprite"
