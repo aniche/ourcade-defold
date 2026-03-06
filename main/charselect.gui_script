@@ -47,6 +47,7 @@ end
 function on_message(self, message_id, message, sender)
 	if message_id == hash("show") then
 		self.active = true
+		self.from_multiplayer = net.in_match
 		gui.set_enabled(gui.get_node("bg"), true)
 		for _, char in ipairs(CHARACTERS) do
 			gui.set_enabled(gui.get_node(char.node), true)
@@ -108,6 +109,17 @@ end
 
 function on_input(self, action_id, action)
 	if not self.active then return false end
+	if action_id == hash("back") and action.pressed then
+		self.active = false
+		hide_all(self)
+		msg.post(".", "release_input_focus")
+		if self.from_multiplayer then
+			msg.post("/room_gui#gui", "show")
+		else
+			msg.post("/mainmenu_gui#gui", "show")
+		end
+		return true
+	end
 	if action_id ~= hash("touch") or not action.pressed then
 		return true
 	end

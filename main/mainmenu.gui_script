@@ -1,4 +1,4 @@
--- Main menu screen
+-- Main menu screen: single player or multiplayer
 
 local net = require "main.net"
 
@@ -13,16 +13,6 @@ local NAKAMA_CONFIG = {
 function init(self)
 	msg.post(".", "acquire_input_focus")
 	self.active = true
-
-	-- Start connecting to Nakama in background
-	net.connect(NAKAMA_CONFIG, function(ok)
-		if ok then
-			print("MainMenu: Nakama connected")
-			msg.post("/room_gui#gui", "net_connected")
-		else
-			print("MainMenu: Nakama connection failed")
-		end
-	end)
 end
 
 function final(self)
@@ -30,8 +20,29 @@ function final(self)
 end
 
 function update(self, dt)
-	-- Pump Nakama client
 	net.tick()
+end
+
+local function show_menu(self)
+	self.active = true
+	gui.set_enabled(gui.get_node("bg"), true)
+	gui.set_enabled(gui.get_node("btn_singleplayer"), true)
+	gui.set_enabled(gui.get_node("btn_multiplayer"), true)
+	msg.post(".", "acquire_input_focus")
+end
+
+local function hide_menu(self)
+	self.active = false
+	gui.set_enabled(gui.get_node("bg"), false)
+	gui.set_enabled(gui.get_node("btn_singleplayer"), false)
+	gui.set_enabled(gui.get_node("btn_multiplayer"), false)
+	msg.post(".", "release_input_focus")
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == hash("show") then
+		show_menu(self)
+	end
 end
 
 function on_input(self, action_id, action)
@@ -40,18 +51,31 @@ function on_input(self, action_id, action)
 		return true
 	end
 
-	local btn = gui.get_node("btn_start")
-	if gui.pick_node(btn, action.x, action.y) then
-		self.active = false
+	-- Single player
+	if gui.pick_node(gui.get_node("btn_singleplayer"), action.x, action.y) then
+		hide_menu(self)
+		-- Go straight to character select (no networking)
+		msg.post("/charselect_gui#gui", "show")
+		return true
+	end
 
-		-- Hide main menu
-		gui.set_enabled(gui.get_node("bg"), false)
-		gui.set_enabled(gui.get_node("btn_start"), false)
-
-		-- Show room selection screen
-		msg.post("/room_gui#gui", "show")
-
-		msg.post(".", "release_input_focus")
+	-- Multiplayer
+	if gui.pick_node(gui.get_node("btn_multiplayer"), action.x, action.y) then
+		hide_menu(self)
+		-- Connect to Nakama then show room screen
+		if net.connected then
+			msg.post("/room_gui#gui", "show")
+		else
+			msg.post("/room_gui#gui", "show")
+			net.connect(NAKAMA_CONFIG, function(ok)
+				if ok then
+					print("MainMenu: Nakama connected")
+					msg.post("/room_gui#gui", "net_connected")
+				else
+					print("MainMenu: Nakama connection failed")
+				end
+			end)
+		end
 		return true
 	end
 

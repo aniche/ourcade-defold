@@ -36,13 +36,24 @@ local function get_available_chars(self)
 	return available
 end
 
-local function spawn_enemy(self)
+local function spawn_enemy(self, spawn_index, spawn_total)
 	local available = get_available_chars(self)
 	if #available == 0 then return end
 
 	local entry = available[math.random(1, #available)]
 
-	local spawn_y = PLAY_AREA_MIN_Y + math.random() * (PLAY_AREA_MAX_Y - PLAY_AREA_MIN_Y)
+	-- Spread enemies across the Y range so they don't overlap
+	local y_padding = 40
+	local y_range = PLAY_AREA_MAX_Y - PLAY_AREA_MIN_Y - y_padding * 2
+	local spawn_y
+	if spawn_total and spawn_total > 1 then
+		local slot = (spawn_index - 1) / (spawn_total - 1)  -- 0 to 1
+		spawn_y = (PLAY_AREA_MIN_Y + y_padding) + slot * y_range
+		spawn_y = spawn_y + (math.random() - 0.5) * 20  -- small jitter
+	else
+		spawn_y = PLAY_AREA_MIN_Y + math.random() * (PLAY_AREA_MAX_Y - PLAY_AREA_MIN_Y)
+	end
+	spawn_y = math.max(PLAY_AREA_MIN_Y, math.min(PLAY_AREA_MAX_Y, spawn_y))
 	local pos = vmath.vector3(ENEMY_SPAWN_X, spawn_y, 0)
 
 	_G._next_enemy_char_id = entry.char_id
@@ -74,7 +85,7 @@ end
 local function trigger_encounter(self)
 	local to_spawn = math.min(ENEMIES_PER_ENCOUNTER, MAX_ACTIVE_ENEMIES - self.enemy_count)
 	for i = 1, to_spawn do
-		spawn_enemy(self)
+		spawn_enemy(self, i, to_spawn)
 	end
 end
 
@@ -314,6 +325,7 @@ function on_message(self, message_id, message, sender)
 	if message_id == hash("game_start") then
 		self.started = true
 		self.next_encounter_at = 200
+		msg.post("/controls_gui#gui", "show")
 
 	elseif message_id == hash("player_char_selected") then
 		self.player_char_id = message.char_id

@@ -9,7 +9,7 @@ function init(self)
 
 	self.current_anim = ""
 
-	local s = 0.336
+	local s = 0.4032
 	go.set_scale(vmath.vector3(s, s, 1))
 
 	-- Health bar colors (blue-ish tint to distinguish from local player)

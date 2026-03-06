@@ -1,6 +1,6 @@
 [project]
 title = Ourcade
-dependencies = https://github.com/heroiclabs/nakama-defold/archive/refs/heads/master.zip
+dependencies = https://github.com/heroiclabs/nakama-defold/archive/refs/heads/master.zip,https://github.com/defold/extension-websocket/archive/refs/heads/master.zip
 
 [bootstrap]
 main_collection = /main/main.collectionc

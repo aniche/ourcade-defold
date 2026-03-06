@@ -38,6 +38,14 @@ key_trigger {
   input: KEY_K
   action: "kick"
 }
+key_trigger {
+  input: KEY_BACK
+  action: "back"
+}
+key_trigger {
+  input: KEY_ESC
+  action: "back"
+}
 mouse_trigger {
   input: MOUSE_BUTTON_1
   action: "touch"

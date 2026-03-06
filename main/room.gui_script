@@ -90,7 +90,15 @@ local function go_to_charselect(self)
 end
 
 function on_message(self, message_id, message, sender)
-	if message_id == hash("show") then
+	if message_id == hash("go_charselect") then
+		go_to_charselect(self)
+		return
+	elseif message_id == hash("room_error") then
+		if self.active then
+			gui.set_text(gui.get_node("status_text"), message.text or "Error")
+		end
+		return
+	elseif message_id == hash("show") then
 		self.active = true
 		show_all(self, true)
 		msg.post(".", "acquire_input_focus")
@@ -100,8 +108,6 @@ function on_message(self, message_id, message, sender)
 			refresh_rooms(self)
 		else
 			gui.set_text(gui.get_node("status_text"), "Connecting...")
-			gui.set_enabled(gui.get_node("btn_create"), false)
-			gui.set_enabled(gui.get_node("btn_refresh"), false)
 		end
 
 	elseif message_id == hash("net_connected") then
@@ -114,8 +120,20 @@ function on_message(self, message_id, message, sender)
 	end
 end
 
+local function go_back(self)
+	self.active = false
+	show_all(self, false)
+	clear_room_nodes(self)
+	msg.post(".", "release_input_focus")
+	msg.post("/mainmenu_gui#gui", "show")
+end
+
 function on_input(self, action_id, action)
 	if not self.active then return false end
+	if action_id == hash("back") and action.pressed then
+		go_back(self)
+		return true
+	end
 	if action_id ~= hash("touch") or not action.pressed then
 		return true
 	end
@@ -125,9 +143,9 @@ function on_input(self, action_id, action)
 		gui.set_text(gui.get_node("status_text"), "Creating room...")
 		net.create_room(function(ok, match_id)
 			if ok then
-				go_to_charselect(self)
+				msg.post(".", "go_charselect")
 			else
-				gui.set_text(gui.get_node("status_text"), "Failed to create room")
+				msg.post(".", "room_error", { text = "Failed to create room" })
 			end
 		end)
 		return true
@@ -145,9 +163,9 @@ function on_input(self, action_id, action)
 			gui.set_text(gui.get_node("status_text"), "Joining room...")
 			net.join_room(nodes.match_id, function(ok)
 				if ok then
-					go_to_charselect(self)
+					msg.post(".", "go_charselect")
 				else
-					gui.set_text(gui.get_node("status_text"), "Failed to join room")
+					msg.post(".", "room_error", { text = "Failed to join room" })
 				end
 			end)
 			return true

@@ -40,14 +40,22 @@ function M.connect(config, callback)
 		engine = defold,
 	})
 
+	print("Net: connecting to " .. config.host .. ":" .. config.port)
+
 	nakama.sync(function()
+		print("Net: sync coroutine started")
+
 		-- Authenticate with device ID
 		local device_id = defold.uuid()
-		local result = nakama.authenticate_device(M.client, {
-			id = device_id,
-			create = true,
-			username = "player_" .. device_id:sub(1, 6),
-		})
+		print("Net: authenticating with device_id " .. device_id:sub(1, 8))
+
+		local ok, result = pcall(nakama.authenticate_device, M.client, device_id, nil, true, "player_" .. device_id:sub(1, 6))
+
+		if not ok then
+			print("Net: auth exception - " .. tostring(result))
+			if callback then callback(false) end
+			return
+		end
 
 		if result.error then
 			print("Net: auth failed - " .. tostring(result.error.message))
@@ -55,14 +63,18 @@ function M.connect(config, callback)
 			return
 		end
 
-		M.user_id = result.user_id
-		nakama.set_bearer_token(M.client, result.token)
-		print("Net: authenticated as " .. M.user_id)
+		M.user_id = result.user_id or result.id
+		local token = result.token or (result.session and result.session.token)
+		if token then
+			nakama.set_bearer_token(M.client, token)
+		end
+		print("Net: authenticated as " .. tostring(M.user_id))
 
 		-- Create socket
 		M.socket = nakama.create_socket(M.client)
+		print("Net: socket created")
 
-		nakama.on_matchdata(M.socket, function(message)
+		M.socket.on_match_data(function(message)
 			if M._on_data then
 				local data_str = message.match_data.data
 				local ok, data = pcall(json.decode, data_str)
@@ -76,7 +88,7 @@ function M.connect(config, callback)
 			end
 		end)
 
-		nakama.on_matchpresence(M.socket, function(message)
+		M.socket.on_match_presence_event(function(message)
 			local event = message.match_presence_event
 			if event.joins then
 				for _, p in ipairs(event.joins) do
@@ -93,8 +105,9 @@ function M.connect(config, callback)
 			end
 		end)
 
-		local ok = nakama.socket_connect(M.socket)
-		if ok then
+		local connect_ok = M.socket.connect()
+		print("Net: socket connect returned: " .. tostring(connect_ok))
+		if connect_ok then
 			M.connected = true
 			print("Net: socket connected")
 			if callback then callback(true) end
@@ -107,24 +120,52 @@ end
 
 function M.create_room(callback)
 	if not M.connected then
+		print("Net: create_room called but not connected")
 		if callback then callback(false) end
 		return
 	end
 
+	print("Net: creating room...")
 	nakama.sync(function()
-		local result = nakama.socket_match_create(M.socket)
-		if result.error then
-			print("Net: create room failed")
+		local ok, result = pcall(M.socket.match_create)
+		if not ok then
+			print("Net: create room exception - " .. tostring(result))
 			if callback then callback(false) end
 			return
 		end
 
-		M.match_id = result.match.match_id
+		-- Debug: print result structure
+		print("Net: match_create result type: " .. type(result))
+		if type(result) == "table" then
+			for k, v in pairs(result) do
+				print("  " .. tostring(k) .. " = " .. tostring(v))
+			end
+		end
+
+		-- Try different result formats
+		local match_id = nil
+		if result and result.match and result.match.match_id then
+			match_id = result.match.match_id
+		elseif result and result.match_id then
+			match_id = result.match_id
+		elseif type(result) == "string" then
+			match_id = result
+		end
+
+		if not match_id then
+			print("Net: create room failed - no match_id in result")
+			if callback then callback(false) end
+			return
+		end
+
+		M.match_id = match_id
 		M.is_host = true
 		M.in_match = true
 		M.presences = {}
-		if result.match.presences then
-			for _, p in ipairs(result.match.presences) do
+
+		local presences = (result.match and result.match.presences) or result.presences
+		if presences then
+			for _, p in ipairs(presences) do
 				M.presences[p.user_id] = p
 			end
 		end
@@ -141,7 +182,7 @@ function M.join_room(match_id, callback)
 	end
 
 	nakama.sync(function()
-		local result = nakama.socket_match_join(M.socket, match_id)
+		local result = M.socket.match_join(match_id)
 		if result.error then
 			print("Net: join room failed")
 			if callback then callback(false) end
@@ -170,7 +211,7 @@ function M.list_rooms(callback)
 	end
 
 	nakama.sync(function()
-		local result = nakama.match_list(M.client, 10)
+		local result = nakama.list_matches(M.client, 10)
 		local rooms = {}
 		if result and result.matches then
 			for _, match in ipairs(result.matches) do
@@ -186,7 +227,7 @@ end
 
 function M.send(op_code, data)
 	if M.socket and M.match_id then
-		nakama.socket_match_data_send(M.socket, M.match_id, op_code, json.encode(data))
+		M.socket.match_data_send(M.match_id, op_code, json.encode(data))
 	end
 end
 
@@ -199,12 +240,7 @@ function M.on_presence(callback)
 end
 
 function M.tick()
-	if M.client then
-		nakama.tick(M.client)
-	end
-	if M.socket then
-		nakama.tick(M.socket)
-	end
+	-- Defold engine integration handles async pumping automatically
 end
 
 return M
