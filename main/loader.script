@@ -250,6 +250,12 @@ local function load_character(self, char_name)
 				if server_meta.frames_per_anim then
 					fpa = server_meta.frames_per_anim
 				end
+				if server_meta.height and tonumber(server_meta.height) then
+					local char_id = cn:gsub("-", "_")
+					_G._char_heights = _G._char_heights or {}
+					_G._char_heights[char_id] = tonumber(server_meta.height)
+					print("Loader: '" .. cn .. "' height: " .. server_meta.height .. "cm")
+				end
 			end
 		else
 			print("Loader: no metadata for '" .. cn .. "', using defaults")
@@ -280,7 +286,7 @@ local function on_listing(self, body)
 	end
 end
 
-function init(self)
+local function fetch_listing(self)
 	print("Loader: fetching remote character list...")
 	http.request(GCS_LIST .. "&t=" .. os.time(), "GET", function(self, id, response)
 		if response.status == 200 then
@@ -289,4 +295,14 @@ function init(self)
 			print("Loader: failed to fetch listing, status " .. tostring(response.status))
 		end
 	end, {["Cache-Control"] = "no-cache, no-store", ["Pragma"] = "no-cache"})
+end
+
+function init(self)
+	fetch_listing(self)
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == hash("reload") then
+		fetch_listing(self)
+	end
 end

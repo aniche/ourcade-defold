@@ -9,6 +9,13 @@ local ATTACK_COOLDOWN = 0.8
 local MAX_HP = 60
 local HIT_FLASH_DURATION = 0.15
 local HP_BAR_WIDTH = 300
+local BASE_SCALE = 0.4032
+local REF_HEIGHT = 170
+
+local KNOWN_HEIGHTS = {
+	david_bowie = 170,
+	nicki_minaj = 150,
+}
 
 local MIN_X = 50
 local MAX_X = 1086
@@ -60,7 +67,11 @@ function init(self)
 	self.move_speed = MOVE_SPEED_MIN + math.random() * (MOVE_SPEED_MAX - MOVE_SPEED_MIN)
 	self.current_anim = ""
 
-	local s = 0.4032
+	local h = (KNOWN_HEIGHTS[self.char_prefix]) or (_G._char_heights and _G._char_heights[self.char_prefix])
+	local s = BASE_SCALE
+	if h and h > 0 then
+		s = BASE_SCALE * (h / REF_HEIGHT)
+	end
 	go.set_scale(vmath.vector3(s, s, 1))
 
 	-- Face left toward player

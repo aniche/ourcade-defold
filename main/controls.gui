@@ -91,7 +91,7 @@ nodes {
   }
   type: TYPE_BOX
   texture: "game/circle"
-  id: "btn_punch"
+  id: "btn_kick"
   pivot: PIVOT_CENTER
   xanchor: XANCHOR_NONE
   yanchor: YANCHOR_NONE
@@ -121,7 +121,7 @@ nodes {
   }
   type: TYPE_BOX
   texture: "game/circle"
-  id: "btn_kick"
+  id: "btn_punch"
   pivot: PIVOT_CENTER
   xanchor: XANCHOR_NONE
   yanchor: YANCHOR_NONE

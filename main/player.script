@@ -13,6 +13,21 @@ local HIT_FLASH_DURATION = 0.15
 local DEFAULT_CHAR = "ninja"
 local HP_BAR_WIDTH = 300
 local HP_REGEN_RATE = 5
+local BASE_SCALE = 0.4032
+local REF_HEIGHT = 170
+
+local KNOWN_HEIGHTS = {
+	david_bowie = 170,
+	nicki_minaj = 150,
+}
+
+local function get_scale_for_char(char_id)
+	local h = (KNOWN_HEIGHTS[char_id]) or (_G._char_heights and _G._char_heights[char_id])
+	if h and h > 0 then
+		return BASE_SCALE * (h / REF_HEIGHT)
+	end
+	return BASE_SCALE
+end
 
 -- Play area bounds (bottom third of 1136x640 landscape screen)
 local MIN_X = 50
@@ -68,8 +83,7 @@ function init(self)
 	self.current_anim = ""
 	play_anim(self, "idle")
 
-	local s = 0.4032
-	go.set_scale(vmath.vector3(s, s, 1))
+	go.set_scale(vmath.vector3(BASE_SCALE, BASE_SCALE, 1))
 
 	-- Shadow
 	go.set("#shadow", "tint", vmath.vector4(0, 0, 0, 0.3))
@@ -177,6 +191,8 @@ function on_message(self, message_id, message, sender)
 		if message.atlas then
 			go.set("#sprite", "image", message.atlas)
 		end
+		local s = get_scale_for_char(self.char_prefix)
+		go.set_scale(vmath.vector3(s, s, 1))
 		self.current_anim = ""
 		play_anim(self, "idle")
 		self.waiting = false

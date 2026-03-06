@@ -2,6 +2,21 @@
 
 local MAX_Y = 210
 local MIN_Y = 50
+local BASE_SCALE = 0.4032
+local REF_HEIGHT = 170
+
+local KNOWN_HEIGHTS = {
+	david_bowie = 170,
+	nicki_minaj = 150,
+}
+
+local function get_scale_for_char(char_id)
+	local h = (KNOWN_HEIGHTS[char_id]) or (_G._char_heights and _G._char_heights[char_id])
+	if h and h > 0 then
+		return BASE_SCALE * (h / REF_HEIGHT)
+	end
+	return BASE_SCALE
+end
 
 function init(self)
 	self.char_prefix = _G._next_remote_char or "ninja"
@@ -9,7 +24,7 @@ function init(self)
 
 	self.current_anim = ""
 
-	local s = 0.4032
+	local s = get_scale_for_char(self.char_prefix)
 	go.set_scale(vmath.vector3(s, s, 1))
 
 	-- Shadow
@@ -52,7 +67,11 @@ function on_message(self, message_id, message, sender)
 				if message.anim == "idle" then
 					props = { playback_rate = 0.25 }
 				end
-				sprite.play_flipbook("#sprite", full_name, nil, props)
+				if props then
+					sprite.play_flipbook("#sprite", full_name, nil, props)
+				else
+					sprite.play_flipbook("#sprite", full_name)
+				end
 			end
 		end
 
@@ -66,6 +85,8 @@ function on_message(self, message_id, message, sender)
 		if message.atlas then
 			go.set("#sprite", "image", message.atlas)
 		end
+		local s = get_scale_for_char(self.char_prefix)
+		go.set_scale(vmath.vector3(s, s, 1))
 		self.current_anim = ""
 		local full_name = self.char_prefix .. "_idle"
 		self.current_anim = full_name
