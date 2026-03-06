@@ -107,6 +107,17 @@ function on_message(self, message_id, message, sender)
 	end
 end
 
+local function hide_all(self)
+	gui.set_enabled(gui.get_node("bg"), false)
+	for _, c in ipairs(CHARACTERS) do
+		gui.set_enabled(gui.get_node(c.node), false)
+	end
+	for _, entry in ipairs(self.dynamic_chars) do
+		gui.set_enabled(entry.box_node, false)
+		gui.set_enabled(entry.text_node, false)
+	end
+end
+
 function on_input(self, action_id, action)
 	if not self.active then return false end
 	if action_id == hash("back") and action.pressed then
@@ -114,6 +125,8 @@ function on_input(self, action_id, action)
 		hide_all(self)
 		msg.post(".", "release_input_focus")
 		if self.from_multiplayer then
+			-- Leave the match before going back to room screen
+			net.leave_room()
 			msg.post("/room_gui#gui", "show")
 		else
 			msg.post("/mainmenu_gui#gui", "show")
@@ -153,15 +166,4 @@ function on_input(self, action_id, action)
 	end
 
 	return true
-end
-
-function hide_all(self)
-	gui.set_enabled(gui.get_node("bg"), false)
-	for _, c in ipairs(CHARACTERS) do
-		gui.set_enabled(gui.get_node(c.node), false)
-	end
-	for _, entry in ipairs(self.dynamic_chars) do
-		gui.set_enabled(entry.box_node, false)
-		gui.set_enabled(entry.text_node, false)
-	end
 end

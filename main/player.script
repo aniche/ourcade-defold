@@ -12,6 +12,7 @@ local MAX_HP = 500
 local HIT_FLASH_DURATION = 0.15
 local DEFAULT_CHAR = "ninja"
 local HP_BAR_WIDTH = 300
+local HP_REGEN_RATE = 5
 
 -- Play area bounds (bottom third of 1136x640 landscape screen)
 local MIN_X = 50
@@ -36,7 +37,15 @@ local function play_anim(self, name)
 				play_anim(self, "idle")
 			end
 		end
-		sprite.play_flipbook("#sprite", full_name, done_cb)
+		local props = nil
+		if name == "idle" then
+			props = { playback_rate = 0.25 }
+		end
+		if props then
+			sprite.play_flipbook("#sprite", full_name, done_cb, props)
+		else
+			sprite.play_flipbook("#sprite", full_name, done_cb)
+		end
 	end
 end
 
@@ -62,6 +71,9 @@ function init(self)
 	local s = 0.4032
 	go.set_scale(vmath.vector3(s, s, 1))
 
+	-- Shadow
+	go.set("#shadow", "tint", vmath.vector4(0, 0, 0, 0.3))
+
 	-- Health bar colors
 	go.set("#hp_bg", "tint", vmath.vector4(0.2, 0.2, 0.2, 0.8))
 	go.set("#hp_bar", "tint", vmath.vector4(0.1, 0.8, 0.1, 1))
@@ -79,6 +91,11 @@ function update(self, dt)
 		if self.hit_flash_timer <= 0 then
 			go.set("#sprite", "tint", vmath.vector4(1, 1, 1, 1))
 		end
+	end
+
+	if self.hp < MAX_HP then
+		self.hp = math.min(MAX_HP, self.hp + HP_REGEN_RATE * dt)
+		update_hp_bar(self)
 	end
 
 	self.move_delta_x = 0
@@ -115,20 +132,24 @@ function update(self, dt)
 	pos.z = (MAX_Y - pos.y) / (MAX_Y - MIN_Y)
 	go.set_position(pos)
 
-	-- Send position to network
+	-- Send position to network (throttled — not every frame)
 	if net.in_match then
-		local anim = "idle"
-		if self.attacking then
-			anim = self.current_anim:match("_(.+)$") or "idle"
-		elseif self.input_x ~= 0 or self.input_y ~= 0 then
-			anim = "walk"
+		self.net_timer = (self.net_timer or 0) - dt
+		if self.net_timer <= 0 then
+			self.net_timer = 0.05
+			local anim = "idle"
+			if self.attacking then
+				anim = self.current_anim:match("_(.+)$") or "idle"
+			elseif self.input_x ~= 0 or self.input_y ~= 0 then
+				anim = "walk"
+			end
+			net.send(net.OP_MOVE, {
+				x = math.floor(pos.x),
+				y = math.floor(pos.y),
+				anim = anim,
+				hflip = not self.facing_right,
+			})
 		end
-		net.send(net.OP_MOVE, {
-			x = math.floor(pos.x),
-			y = math.floor(pos.y),
-			anim = anim,
-			hflip = not self.facing_right,
-		})
 	end
 
 	msg.post("/game", "player_moved", { delta_x = self.move_delta_x })
@@ -150,14 +171,15 @@ function on_message(self, message_id, message, sender)
 			msg.post("/game", "player_died")
 			go.set("#sprite", "tint", vmath.vector4(0.3, 0.3, 0.3, 0.5))
 		end
+
 	elseif message_id == hash("select_character") then
 		self.char_prefix = message.char_prefix
 		if message.atlas then
 			go.set("#sprite", "image", message.atlas)
 		end
-		self.waiting = false
 		self.current_anim = ""
 		play_anim(self, "idle")
+		self.waiting = false
 		msg.post("/game", "player_char_selected", { char_id = self.char_prefix })
 		msg.post("/game", "game_start")
 	elseif message_id == hash("virtual_input") then

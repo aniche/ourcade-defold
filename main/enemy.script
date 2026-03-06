@@ -1,7 +1,8 @@
 -- Enemy character script
 -- Reads character type from _G globals set by main.script before factory.create
 
-local MOVE_SPEED = 80
+local MOVE_SPEED_MIN = 50
+local MOVE_SPEED_MAX = 110
 local ATTACK_RANGE = 110
 local ATTACK_DAMAGE = 8
 local ATTACK_COOLDOWN = 0.8
@@ -31,7 +32,15 @@ local function play_anim(self, name)
 				play_anim(self, "idle")
 			end
 		end
-		sprite.play_flipbook("#sprite", full_name, done_cb)
+		local props = nil
+		if name == "idle" then
+			props = { playback_rate = 0.25 }
+		end
+		if props then
+			sprite.play_flipbook("#sprite", full_name, done_cb, props)
+		else
+			sprite.play_flipbook("#sprite", full_name, done_cb)
+		end
 	end
 end
 
@@ -48,6 +57,7 @@ function init(self)
 	self.char_prefix = _G._next_enemy_char_id or "avshalom"
 	local remote_atlas = _G._next_enemy_atlas
 
+	self.move_speed = MOVE_SPEED_MIN + math.random() * (MOVE_SPEED_MAX - MOVE_SPEED_MIN)
 	self.current_anim = ""
 
 	local s = 0.4032
@@ -55,6 +65,9 @@ function init(self)
 
 	-- Face left toward player
 	sprite.set_hflip("#sprite", true)
+
+	-- Shadow
+	go.set("#shadow", "tint", vmath.vector4(0, 0, 0, 0.3))
 
 	-- Health bar colors
 	go.set("#hp_bg", "tint", vmath.vector4(0.2, 0.2, 0.2, 0.8))
@@ -119,8 +132,29 @@ function update(self, dt)
 	else
 		if not self.attacking then
 			local dir = vmath.normalize(diff)
-			my_pos.x = my_pos.x + dir.x * MOVE_SPEED * dt
-			my_pos.y = my_pos.y + dir.y * MOVE_SPEED * dt
+
+			-- Avoid other enemies on similar Y (within 20px)
+			local my_id = go.get_id()
+			local y_push = 0
+			for _, other_url in ipairs(_G._active_enemies or {}) do
+				local other_id = other_url
+				if other_id ~= my_id then
+					local ok2, other_pos = pcall(go.get_position, other_id)
+					if ok2 then
+						local y_diff = my_pos.y - other_pos.y
+						if math.abs(y_diff) < 20 then
+							if y_diff >= 0 then
+								y_push = y_push + 1
+							else
+								y_push = y_push - 1
+							end
+						end
+					end
+				end
+			end
+
+			my_pos.x = my_pos.x + dir.x * self.move_speed * dt
+			my_pos.y = my_pos.y + (dir.y + y_push * 0.5) * self.move_speed * dt
 			my_pos.x = math.max(MIN_X, math.min(MAX_X, my_pos.x))
 			my_pos.y = math.max(MIN_Y, math.min(MAX_Y, my_pos.y))
 			go.set_position(my_pos)
@@ -155,10 +189,17 @@ function on_message(self, message_id, message, sender)
 			self.alive = false
 			go.set("#sprite", "tint", vmath.vector4(0.3, 0.3, 0.3, 0.5))
 			go.set("#hp_bar", "tint", vmath.vector4(0.3, 0.3, 0.3, 0.5))
-			go.animate(".", "position.y", go.PLAYBACK_ONCE_FORWARD, go.get_position().y - 30, go.EASING_INQUAD, 0.4, 0, function()
-				msg.post("/game", "enemy_killed", { id = go.get_id() })
-				go.delete()
-			end)
+			if self.puppet then
+				-- Puppet: just delete, host handles the kill event via OP_ENEMY_DIED
+				go.animate(".", "position.y", go.PLAYBACK_ONCE_FORWARD, go.get_position().y - 30, go.EASING_INQUAD, 0.4, 0, function()
+					go.delete()
+				end)
+			else
+				go.animate(".", "position.y", go.PLAYBACK_ONCE_FORWARD, go.get_position().y - 30, go.EASING_INQUAD, 0.4, 0, function()
+					msg.post("/game", "enemy_killed", { id = go.get_id() })
+					go.delete()
+				end)
+			end
 		end
 	end
 end

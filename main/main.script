@@ -12,6 +12,9 @@ local BG_PARALLAX = 0.5
 local PLAY_AREA_MIN_Y = 60
 local PLAY_AREA_MAX_Y = 200
 
+-- Street length
+local STREET_LENGTH = 10000
+
 -- Encounter system
 local ENCOUNTER_DISTANCE = 400
 local MAX_ACTIVE_ENEMIES = 3
@@ -69,6 +72,8 @@ local function spawn_enemy(self, spawn_index, spawn_total)
 		self.enemy_idx_map[id] = enemy_idx
 		self.active_char_ids[entry.char_id] = (self.active_char_ids[entry.char_id] or 0) + 1
 		self.enemy_count = self.enemy_count + 1
+		_G._active_enemies = _G._active_enemies or {}
+		table.insert(_G._active_enemies, id)
 
 		-- Broadcast spawn to other players
 		if net.in_match then
@@ -133,6 +138,30 @@ local function broadcast_enemy_state(self)
 	end
 end
 
+local function resolve_attack(self, attack_pos, damage, attack_range)
+	local nearest_id = nil
+	local nearest_dist = attack_range + 1
+	for enemy_id, _ in pairs(self.enemies) do
+		local ok, enemy_pos = pcall(go.get_position, enemy_id)
+		if ok then
+			local dist = vmath.length(enemy_pos - attack_pos)
+			if dist <= attack_range and dist < nearest_dist then
+				nearest_id = enemy_id
+				nearest_dist = dist
+			end
+		end
+	end
+	if nearest_id then
+		msg.post(nearest_id, "take_damage", { damage = damage })
+
+		-- Broadcast hit to clients
+		local idx = self.enemy_idx_map[nearest_id]
+		if net.in_match and idx then
+			net.send(net.OP_ENEMY_HIT, { idx = idx, damage = damage })
+		end
+	end
+end
+
 local function handle_network_data(self, op_code, data, presence)
 	local sender_id = presence and presence.user_id or nil
 	if sender_id == net.user_id then return end  -- ignore own messages
@@ -141,7 +170,7 @@ local function handle_network_data(self, op_code, data, presence)
 		-- Remote player moved
 		if sender_id and self.remote_players[sender_id] then
 			local rp = self.remote_players[sender_id]
-			msg.post(rp.id, "remote_update", {
+			pcall(msg.post, rp.id, "remote_update", {
 				x = data.x,
 				y = data.y,
 				anim = data.anim,
@@ -150,46 +179,43 @@ local function handle_network_data(self, op_code, data, presence)
 		end
 
 	elseif op_code == net.OP_ATTACK then
-		-- Remote player attacked — host resolves the attack
+		-- Remote player attacked — only host resolves the attack
 		if net.is_host and data.x and data.y then
 			local attack_pos = vmath.vector3(data.x, data.y, 0)
-			local nearest_id = nil
-			local nearest_dist = 120 + 1  -- ATTACK_RANGE + 1
-			for enemy_id, _ in pairs(self.enemies) do
-				local ok, enemy_pos = pcall(go.get_position, enemy_id)
-				if ok then
-					local dist = vmath.length(enemy_pos - attack_pos)
-					if dist <= 120 and dist < nearest_dist then
-						nearest_id = enemy_id
-						nearest_dist = dist
-					end
-				end
-			end
-			if nearest_id then
-				msg.post(nearest_id, "take_damage", { damage = 10 })
-			end
+			resolve_attack(self, attack_pos, data.damage or 10, data.range or 120)
 		end
 
 	elseif op_code == net.OP_CHAR_SELECT then
 		-- Remote player selected a character — create their remote player instance
-		if sender_id and not self.remote_players[sender_id] then
-			local char_prefix = data.char_prefix or "ninja"
-			_G._next_remote_char = char_prefix
-			_G._next_remote_atlas = nil  -- TODO: handle dynamic atlas for remote players
+		if sender_id then
+			-- If they already have a remote player, update it instead of creating a new one
+			if self.remote_players[sender_id] then
+				pcall(msg.post, self.remote_players[sender_id].id, "set_character", {
+					char_prefix = data.char_prefix or "ninja",
+				})
+				self.remote_players[sender_id].char_prefix = data.char_prefix or "ninja"
+			else
+				local char_prefix = data.char_prefix or "ninja"
+				_G._next_remote_char = char_prefix
+				_G._next_remote_atlas = nil
 
-			local spawn_pos = vmath.vector3(200, 120, 0)
-			local id = factory.create("#remote_player_factory", spawn_pos)
-			if id then
-				self.remote_players[sender_id] = {
-					id = id,
-					char_prefix = char_prefix,
-				}
+				local spawn_pos = vmath.vector3(200, 120, 0)
+				local id = factory.create("#remote_player_factory", spawn_pos)
+				if id then
+					self.remote_players[sender_id] = {
+						id = id,
+						char_prefix = char_prefix,
+					}
+				end
 			end
 		end
 
 	elseif op_code == net.OP_ENEMY_SPAWN then
 		-- Client: create an enemy from host
 		if not net.is_host and data.idx then
+			-- Don't create if we already have this enemy
+			if self.enemy_ids[data.idx] then return end
+
 			_G._next_enemy_char_id = data.char_id
 			_G._next_enemy_atlas = nil
 			_G._next_enemy_puppet = true
@@ -201,6 +227,8 @@ local function handle_network_data(self, op_code, data, presence)
 				self.enemy_ids[data.idx] = id
 				self.enemy_idx_map[id] = data.idx
 				self.enemy_count = self.enemy_count + 1
+				_G._active_enemies = _G._active_enemies or {}
+				table.insert(_G._active_enemies, id)
 			end
 		end
 
@@ -210,10 +238,7 @@ local function handle_network_data(self, op_code, data, presence)
 			for _, e in ipairs(data.enemies) do
 				local id = self.enemy_ids[e.idx]
 				if id then
-					local ok = pcall(go.get_position, id)
-					if ok then
-						go.set_position(vmath.vector3(e.x, e.y, 0), id)
-					end
+					pcall(go.set_position, vmath.vector3(e.x, e.y, 0), id)
 				end
 			end
 		end
@@ -223,24 +248,41 @@ local function handle_network_data(self, op_code, data, presence)
 		if not net.is_host and data.idx then
 			local id = self.enemy_ids[data.idx]
 			if id then
+				local char_id = self.enemies[id]
 				pcall(go.delete, id)
 				self.enemies[id] = nil
 				self.enemy_ids[data.idx] = nil
 				self.enemy_idx_map[id] = nil
 				self.enemy_count = self.enemy_count - 1
 				self.score = self.score + 1
+				if _G._active_enemies then
+					for i, eid in ipairs(_G._active_enemies) do
+						if eid == id then table.remove(_G._active_enemies, i) break end
+					end
+				end
 			end
 		end
 
 	elseif op_code == net.OP_ENEMY_HIT then
-		-- Client: flash enemy
+		-- Client: apply damage + flash enemy
 		if not net.is_host and data.idx then
 			local id = self.enemy_ids[data.idx]
 			if id then
-				pcall(function()
-					go.set(msg.url(nil, id, "sprite"), "tint", vmath.vector4(1, 0.5, 0.5, 1))
-				end)
+				pcall(msg.post, id, "take_damage", { damage = data.damage or 10 })
 			end
+		end
+
+	elseif op_code == net.OP_GAME_START then
+		-- Host said start — tell room screen to go to charselect
+		msg.post("/room_gui#gui", "net_start_game")
+
+	elseif op_code == net.OP_PLAYER_DIED then
+		-- Remote player died — grey out their character
+		if sender_id and self.remote_players[sender_id] then
+			local rp = self.remote_players[sender_id]
+			pcall(function()
+				go.set(msg.url(nil, rp.id, "sprite"), "tint", vmath.vector4(0.3, 0.3, 0.3, 0.5))
+			end)
 		end
 	end
 end
@@ -254,6 +296,15 @@ local function handle_presence(self, joins, leaves)
 				self.remote_players[p.user_id] = nil
 			end
 		end
+	end
+	-- If the host leaves and we're a client, show game over
+	if leaves and not net.is_host then
+		-- Check if any remaining presences exist besides us
+		local others = 0
+		for uid, _ in pairs(net.presences) do
+			if uid ~= net.user_id then others = others + 1 end
+		end
+		-- (host departure is handled by Nakama closing the match)
 	end
 end
 
@@ -303,7 +354,7 @@ end
 function update(self, dt)
 	if self.game_over or not self.started then return end
 
-	-- Only host spawns enemies
+	-- Only host spawns enemies (or single player)
 	if net.is_host or not net.in_match then
 		if self.world_distance >= self.next_encounter_at and self.enemy_count < MAX_ACTIVE_ENEMIES then
 			trigger_encounter(self)
@@ -331,9 +382,13 @@ function on_message(self, message_id, message, sender)
 		self.player_char_id = message.char_id
 
 	elseif message_id == hash("player_moved") then
-		scroll_backgrounds(self, message.delta_x)
-		if message.delta_x > 0 then
-			self.world_distance = self.world_distance + message.delta_x
+		if message.delta_x > 0 and self.world_distance >= STREET_LENGTH then
+			-- Reached end of street, don't scroll further
+		else
+			scroll_backgrounds(self, message.delta_x)
+			if message.delta_x > 0 then
+				self.world_distance = math.min(self.world_distance + message.delta_x, STREET_LENGTH)
+			end
 		end
 
 	elseif message_id == hash("new_character_loaded") then
@@ -361,6 +416,11 @@ function on_message(self, message_id, message, sender)
 			self.enemies[message.id] = nil
 			self.enemy_count = self.enemy_count - 1
 			self.score = self.score + 1
+			if _G._active_enemies then
+				for i, eid in ipairs(_G._active_enemies) do
+					if eid == message.id then table.remove(_G._active_enemies, i) break end
+				end
+			end
 		end
 
 	elseif message_id == hash("player_died") then
@@ -372,35 +432,17 @@ function on_message(self, message_id, message, sender)
 		end
 
 	elseif message_id == hash("player_attack") then
-		-- Local player attack — resolve locally
-		local nearest_id = nil
-		local nearest_dist = message.range + 1
-		for enemy_id, _ in pairs(self.enemies) do
-			local ok, enemy_pos = pcall(go.get_position, enemy_id)
-			if ok then
-				local dist = vmath.length(enemy_pos - message.pos)
-				if dist <= message.range and dist < nearest_dist then
-					nearest_id = enemy_id
-					nearest_dist = dist
-				end
-			end
-		end
-		if nearest_id then
-			msg.post(nearest_id, "take_damage", { damage = message.damage })
-
-			-- Broadcast hit to clients
-			local idx = self.enemy_idx_map[nearest_id]
-			if net.in_match and idx then
-				net.send(net.OP_ENEMY_HIT, { idx = idx, damage = message.damage })
-			end
-		end
-
-		-- Also broadcast the attack so remote players see the animation
-		if net.in_match then
+		if net.in_match and not net.is_host then
+			-- Client: send attack to host for resolution
 			net.send(net.OP_ATTACK, {
 				x = message.pos.x,
 				y = message.pos.y,
+				damage = message.damage,
+				range = message.range,
 			})
+		else
+			-- Host or single player: resolve locally
+			resolve_attack(self, message.pos, message.damage, message.range)
 		end
 	end
 end

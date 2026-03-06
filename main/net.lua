@@ -12,9 +12,10 @@ M.OP_ATTACK = 2         -- player attack (punch/kick)
 M.OP_ENEMY_SPAWN = 3    -- host: new enemy spawned
 M.OP_ENEMY_STATE = 4    -- host: batch enemy positions
 M.OP_ENEMY_DIED = 5     -- host: enemy killed
-M.OP_ENEMY_HIT = 6      -- host: enemy took damage (for flash)
+M.OP_ENEMY_HIT = 6      -- host: enemy took damage (for flash + HP)
 M.OP_CHAR_SELECT = 7    -- player selected character
 M.OP_PLAYER_DIED = 8    -- a player died
+M.OP_GAME_START = 9     -- host signals game has started (for late joiners)
 
 -- State
 M.client = nil
@@ -28,7 +29,7 @@ M.presences = {}         -- user_id -> presence
 
 -- Callbacks
 M._on_data = nil
-M._on_presence = nil
+M._on_presence_listeners = {}
 
 function M.connect(config, callback)
 	M.client = nakama.create_client({
@@ -77,10 +78,12 @@ function M.connect(config, callback)
 		M.socket.on_match_data(function(message)
 			if M._on_data then
 				local data_str = message.match_data.data
-				local ok, data = pcall(json.decode, data_str)
-				if ok then
+				local data_ok, data = pcall(json.decode, data_str)
+				if data_ok then
+					-- Coerce op_code to number (Nakama may send it as string)
+					local op_code = tonumber(message.match_data.op_code) or 0
 					M._on_data(
-						message.match_data.op_code,
+						op_code,
 						data,
 						message.match_data.presence
 					)
@@ -100,8 +103,8 @@ function M.connect(config, callback)
 					M.presences[p.user_id] = nil
 				end
 			end
-			if M._on_presence then
-				M._on_presence(event.joins, event.leaves)
+			for _, listener in ipairs(M._on_presence_listeners) do
+				listener(event.joins, event.leaves)
 			end
 		end)
 
@@ -132,14 +135,6 @@ function M.create_room(callback)
 			print("Net: create room exception - " .. tostring(result))
 			if callback then callback(false) end
 			return
-		end
-
-		-- Debug: print result structure
-		print("Net: match_create result type: " .. type(result))
-		if type(result) == "table" then
-			for k, v in pairs(result) do
-				print("  " .. tostring(k) .. " = " .. tostring(v))
-			end
 		end
 
 		-- Try different result formats
@@ -181,26 +176,69 @@ function M.join_room(match_id, callback)
 		return
 	end
 
+	print("Net: joining room " .. match_id)
 	nakama.sync(function()
-		local result = M.socket.match_join(match_id)
-		if result.error then
-			print("Net: join room failed")
+		local ok, result = pcall(M.socket.match_join, match_id)
+		if not ok then
+			print("Net: join room exception - " .. tostring(result))
 			if callback then callback(false) end
 			return
 		end
 
-		M.match_id = result.match.match_id
+		if result.error then
+			print("Net: join room failed - " .. tostring(result.error))
+			if callback then callback(false) end
+			return
+		end
+
+		-- Extract match_id from result
+		local joined_id = nil
+		if result.match and result.match.match_id then
+			joined_id = result.match.match_id
+		elseif result.match_id then
+			joined_id = result.match_id
+		end
+
+		if not joined_id then
+			print("Net: join room failed - no match_id in result")
+			if callback then callback(false) end
+			return
+		end
+
+		M.match_id = joined_id
 		M.is_host = false
 		M.in_match = true
 		M.presences = {}
-		if result.match.presences then
-			for _, p in ipairs(result.match.presences) do
+
+		local presences = (result.match and result.match.presences) or result.presences
+		if presences then
+			for _, p in ipairs(presences) do
 				M.presences[p.user_id] = p
 			end
 		end
 
 		print("Net: joined room - " .. M.match_id)
 		if callback then callback(true, M.match_id) end
+	end)
+end
+
+function M.leave_room(callback)
+	if not M.in_match or not M.socket or not M.match_id then
+		if callback then callback() end
+		return
+	end
+
+	local match_id = M.match_id
+	M.match_id = nil
+	M.is_host = false
+	M.in_match = false
+	M.presences = {}
+
+	print("Net: leaving room " .. match_id)
+	nakama.sync(function()
+		pcall(M.socket.match_leave, match_id)
+		print("Net: left room")
+		if callback then callback() end
 	end)
 end
 
@@ -211,9 +249,9 @@ function M.list_rooms(callback)
 	end
 
 	nakama.sync(function()
-		local result = nakama.list_matches(M.client, 10)
+		local ok, result = pcall(nakama.list_matches, M.client, 10)
 		local rooms = {}
-		if result and result.matches then
+		if ok and result and result.matches then
 			for _, match in ipairs(result.matches) do
 				table.insert(rooms, {
 					match_id = match.match_id,
@@ -236,7 +274,7 @@ function M.on_data(callback)
 end
 
 function M.on_presence(callback)
-	M._on_presence = callback
+	table.insert(M._on_presence_listeners, callback)
 end
 
 function M.tick()

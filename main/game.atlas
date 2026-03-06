@@ -609,6 +609,9 @@ images {
 images {
   image: "/assets/mainmenu-bg.png"
 }
+images {
+  image: "/assets/bg.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

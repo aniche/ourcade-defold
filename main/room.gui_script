@@ -1,40 +1,35 @@
--- Room selection: create or join a multiplayer room
+-- Room selection: list rooms, tap to join/leave, start when ready
 
 local net = require "main.net"
 
 local ROOM_Y_START = 280
 local ROOM_Y_SPACING = 50
 local ROOM_MAX_DISPLAY = 5
+local REFRESH_INTERVAL = 1.0
+
+local COLOR_DEFAULT = vmath.vector4(0.15, 0.3, 0.5, 1)
+local COLOR_SELECTED = vmath.vector4(0.2, 0.7, 0.3, 1)
 
 function init(self)
 	self.active = false
 	self.rooms = {}
 	self.room_nodes = {}
+	self.selected_match_id = nil
+	self.refresh_timer = 0
+	self._pending_rooms = nil
 
 	-- Start hidden
 	gui.set_enabled(gui.get_node("bg"), false)
 	gui.set_enabled(gui.get_node("title"), false)
 	gui.set_enabled(gui.get_node("status_text"), false)
 	gui.set_enabled(gui.get_node("btn_create"), false)
-	gui.set_enabled(gui.get_node("btn_refresh"), false)
 	gui.set_enabled(gui.get_node("rooms_text"), false)
+	gui.set_enabled(gui.get_node("lobby_text"), false)
+	gui.set_enabled(gui.get_node("btn_start"), false)
 end
 
 function final(self)
 	msg.post(".", "release_input_focus")
-end
-
-local function show_all(self, visible)
-	gui.set_enabled(gui.get_node("bg"), visible)
-	gui.set_enabled(gui.get_node("title"), visible)
-	gui.set_enabled(gui.get_node("status_text"), visible)
-	gui.set_enabled(gui.get_node("btn_create"), visible)
-	gui.set_enabled(gui.get_node("btn_refresh"), visible)
-	gui.set_enabled(gui.get_node("rooms_text"), visible)
-	for _, nodes in ipairs(self.room_nodes) do
-		gui.set_enabled(nodes.box, visible)
-		gui.set_enabled(nodes.text, visible)
-	end
 end
 
 local function clear_room_nodes(self)
@@ -45,67 +40,218 @@ local function clear_room_nodes(self)
 	self.room_nodes = {}
 end
 
+local function hide_all(self)
+	gui.set_enabled(gui.get_node("bg"), false)
+	gui.set_enabled(gui.get_node("title"), false)
+	gui.set_enabled(gui.get_node("status_text"), false)
+	gui.set_enabled(gui.get_node("btn_create"), false)
+	gui.set_enabled(gui.get_node("rooms_text"), false)
+	gui.set_enabled(gui.get_node("lobby_text"), false)
+	gui.set_enabled(gui.get_node("btn_start"), false)
+	clear_room_nodes(self)
+end
+
+local function update_lobby_ui(self)
+	if not net.in_match then
+		gui.set_enabled(gui.get_node("lobby_text"), false)
+		gui.set_enabled(gui.get_node("btn_start"), false)
+		return
+	end
+
+	gui.set_enabled(gui.get_node("lobby_text"), true)
+
+	local count = 0
+	for _ in pairs(net.presences) do count = count + 1 end
+	if not net.presences[net.user_id] then count = count + 1 end
+
+	gui.set_text(gui.get_node("lobby_text"), "Players in room: " .. count)
+
+	if count >= 2 and net.is_host then
+		gui.set_enabled(gui.get_node("btn_start"), true)
+		gui.set_color(gui.get_node("btn_start"), vmath.vector4(0.2, 0.7, 0.2, 1))
+	else
+		gui.set_enabled(gui.get_node("btn_start"), false)
+	end
+
+	if net.is_host then
+		gui.set_text(gui.get_node("status_text"), "You are the host. Waiting for players...")
+	else
+		gui.set_text(gui.get_node("status_text"), "Waiting for host to start...")
+	end
+end
+
+local function highlight_selected(self)
+	for _, nodes in ipairs(self.room_nodes) do
+		if nodes.match_id == self.selected_match_id then
+			gui.set_color(nodes.box, COLOR_SELECTED)
+		else
+			gui.set_color(nodes.box, COLOR_DEFAULT)
+		end
+	end
+end
+
+local function build_room_list(self, rooms)
+	clear_room_nodes(self)
+
+	if #rooms == 0 and not net.in_match then
+		gui.set_text(gui.get_node("rooms_text"), "No rooms found. Create one!")
+		gui.set_enabled(gui.get_node("rooms_text"), true)
+		return
+	end
+
+	gui.set_enabled(gui.get_node("rooms_text"), false)
+
+	for i, room in ipairs(rooms) do
+		if i > ROOM_MAX_DISPLAY then break end
+
+		local y = ROOM_Y_START - (i - 1) * ROOM_Y_SPACING
+		local box = gui.new_box_node(vmath.vector3(568, y, 0), vmath.vector3(500, 40, 0))
+		gui.set_color(box, COLOR_DEFAULT)
+		gui.set_texture(box, "game")
+		gui.play_flipbook(box, "white")
+
+		local label = "Room " .. i .. "  (" .. room.size .. " players)"
+		local text = gui.new_text_node(vmath.vector3(0, 0, 0), label)
+		gui.set_font(text, "system_font")
+		gui.set_color(text, vmath.vector4(1, 1, 1, 1))
+		gui.set_parent(text, box)
+
+		table.insert(self.room_nodes, {
+			box = box,
+			text = text,
+			match_id = room.match_id,
+		})
+	end
+
+	highlight_selected(self)
+end
+
 local function refresh_rooms(self)
 	net.list_rooms(function(rooms)
-		self.rooms = rooms
-		clear_room_nodes(self)
+		self._pending_rooms = rooms
+		msg.post(".", "update_room_list")
+	end)
+end
 
-		if #rooms == 0 then
-			gui.set_text(gui.get_node("rooms_text"), "No rooms found. Create one!")
-			gui.set_enabled(gui.get_node("rooms_text"), true)
-			return
-		end
+local function leave_current_room(self)
+	if net.in_match then
+		net.leave_room()
+	end
+	self.selected_match_id = nil
+	highlight_selected(self)
+	update_lobby_ui(self)
+	if net.connected then
+		gui.set_text(gui.get_node("status_text"), "Connected!")
+	end
+end
 
-		gui.set_enabled(gui.get_node("rooms_text"), false)
+local function join_room(self, match_id)
+	self.selected_match_id = match_id
+	highlight_selected(self)
+	gui.set_text(gui.get_node("status_text"), "Joining room...")
 
-		for i, room in ipairs(rooms) do
-			if i > ROOM_MAX_DISPLAY then break end
-
-			local y = ROOM_Y_START - (i - 1) * ROOM_Y_SPACING
-			local box = gui.new_box_node(vmath.vector3(568, y, 0), vmath.vector3(500, 40, 0))
-			gui.set_color(box, vmath.vector4(0.15, 0.3, 0.5, 1))
-			gui.set_texture(box, "game")
-			gui.play_flipbook(box, "white")
-
-			local label = "Room " .. i .. " (" .. room.size .. " players) - Tap to join"
-			local text = gui.new_text_node(vmath.vector3(0, 0, 0), label)
-			gui.set_font(text, "system_font")
-			gui.set_color(text, vmath.vector4(1, 1, 1, 1))
-			gui.set_parent(text, box)
-
-			table.insert(self.room_nodes, {
-				box = box,
-				text = text,
-				match_id = room.match_id,
-			})
+	net.join_room(match_id, function(ok)
+		if ok then
+			msg.post(".", "room_joined")
+		else
+			self.selected_match_id = nil
+			msg.post(".", "room_error", { text = "Failed to join room" })
 		end
 	end)
 end
 
 local function go_to_charselect(self)
 	self.active = false
-	show_all(self, false)
+	hide_all(self)
 	msg.post(".", "release_input_focus")
 	msg.post("/charselect_gui#gui", "show")
+end
+
+local function go_back(self)
+	self.active = false
+	hide_all(self)
+	msg.post(".", "release_input_focus")
+	if net.in_match then
+		net.leave_room()
+	end
+	self.selected_match_id = nil
+	msg.post("/mainmenu_gui#gui", "show")
+end
+
+function update(self, dt)
+	if not self.active or not net.connected then return end
+
+	self.refresh_timer = self.refresh_timer - dt
+	if self.refresh_timer <= 0 then
+		self.refresh_timer = REFRESH_INTERVAL
+		refresh_rooms(self)
+		if net.in_match then
+			update_lobby_ui(self)
+		end
+	end
 end
 
 function on_message(self, message_id, message, sender)
 	if message_id == hash("go_charselect") then
 		go_to_charselect(self)
 		return
+
+	elseif message_id == hash("room_joined") then
+		if self.active then
+			highlight_selected(self)
+			update_lobby_ui(self)
+		end
+		return
+
+	elseif message_id == hash("room_created") then
+		if self.active then
+			self.selected_match_id = net.match_id
+			highlight_selected(self)
+			update_lobby_ui(self)
+			self.refresh_timer = 0  -- refresh list to show our room
+		end
+		return
+
 	elseif message_id == hash("room_error") then
 		if self.active then
 			gui.set_text(gui.get_node("status_text"), message.text or "Error")
+			highlight_selected(self)
 		end
 		return
+
+	elseif message_id == hash("update_room_list") then
+		if self.active and self._pending_rooms then
+			build_room_list(self, self._pending_rooms)
+			self._pending_rooms = nil
+		end
+		return
+
 	elseif message_id == hash("show") then
 		self.active = true
-		show_all(self, true)
+		self.selected_match_id = nil
+		self.refresh_timer = 0
 		msg.post(".", "acquire_input_focus")
+
+		gui.set_enabled(gui.get_node("bg"), true)
+		gui.set_enabled(gui.get_node("title"), true)
+		gui.set_enabled(gui.get_node("status_text"), true)
+		gui.set_enabled(gui.get_node("btn_create"), true)
+		gui.set_enabled(gui.get_node("rooms_text"), true)
+		gui.set_enabled(gui.get_node("lobby_text"), false)
+		gui.set_enabled(gui.get_node("btn_start"), false)
+
+		-- Register presence callback once
+		if not self._presence_registered then
+			self._presence_registered = true
+			net.on_presence(function(joins, leaves)
+				if self.active and net.in_match then
+					msg.post(".", "update_lobby")
+				end
+			end)
+		end
 
 		if net.connected then
 			gui.set_text(gui.get_node("status_text"), "Connected!")
-			refresh_rooms(self)
 		else
 			gui.set_text(gui.get_node("status_text"), "Connecting...")
 		end
@@ -114,18 +260,19 @@ function on_message(self, message_id, message, sender)
 		if self.active then
 			gui.set_text(gui.get_node("status_text"), "Connected!")
 			gui.set_enabled(gui.get_node("btn_create"), true)
-			gui.set_enabled(gui.get_node("btn_refresh"), true)
-			refresh_rooms(self)
+			self.refresh_timer = 0
+		end
+
+	elseif message_id == hash("update_lobby") then
+		if self.active and net.in_match then
+			update_lobby_ui(self)
+		end
+
+	elseif message_id == hash("net_start_game") then
+		if self.active then
+			go_to_charselect(self)
 		end
 	end
-end
-
-local function go_back(self)
-	self.active = false
-	show_all(self, false)
-	clear_room_nodes(self)
-	msg.post(".", "release_input_focus")
-	msg.post("/mainmenu_gui#gui", "show")
 end
 
 function on_input(self, action_id, action)
@@ -140,10 +287,15 @@ function on_input(self, action_id, action)
 
 	-- Create room
 	if gui.pick_node(gui.get_node("btn_create"), action.x, action.y) then
+		-- Leave current room first if in one
+		if net.in_match then
+			net.leave_room()
+			self.selected_match_id = nil
+		end
 		gui.set_text(gui.get_node("status_text"), "Creating room...")
 		net.create_room(function(ok, match_id)
 			if ok then
-				msg.post(".", "go_charselect")
+				msg.post(".", "room_created")
 			else
 				msg.post(".", "room_error", { text = "Failed to create room" })
 			end
@@ -151,23 +303,28 @@ function on_input(self, action_id, action)
 		return true
 	end
 
-	-- Refresh
-	if gui.pick_node(gui.get_node("btn_refresh"), action.x, action.y) then
-		refresh_rooms(self)
+	-- Start game (host only, visible when 2+ players)
+	if gui.pick_node(gui.get_node("btn_start"), action.x, action.y) then
+		if net.is_host and net.in_match then
+			net.send(net.OP_GAME_START, {})
+			go_to_charselect(self)
+		end
 		return true
 	end
 
-	-- Join a listed room
+	-- Tap a room in the list
 	for _, nodes in ipairs(self.room_nodes) do
 		if gui.pick_node(nodes.box, action.x, action.y) then
-			gui.set_text(gui.get_node("status_text"), "Joining room...")
-			net.join_room(nodes.match_id, function(ok)
-				if ok then
-					msg.post(".", "go_charselect")
-				else
-					msg.post(".", "room_error", { text = "Failed to join room" })
+			if nodes.match_id == self.selected_match_id then
+				-- Tapping selected room again: leave it
+				leave_current_room(self)
+			else
+				-- Leave current room if in one, then join the tapped one
+				if net.in_match then
+					net.leave_room()
 				end
-			end)
+				join_room(self, nodes.match_id)
+			end
 			return true
 		end
 	end

@@ -27,20 +27,20 @@ nodes {
     w: 1.0
   }
   color {
-    x: 0.0
-    y: 0.0
-    z: 0.0
+    x: 1.0
+    y: 1.0
+    z: 1.0
     w: 1.0
   }
   type: TYPE_BOX
-  texture: "game/white"
+  texture: "game/bg"
   id: "bg"
   pivot: PIVOT_CENTER
   xanchor: XANCHOR_NONE
   yanchor: YANCHOR_NONE
   adjust_mode: ADJUST_MODE_STRETCH
   inherit_alpha: true
-  alpha: 0.9
+  alpha: 1.0
   size_mode: SIZE_MODE_MANUAL
 }
 nodes {
@@ -105,13 +105,13 @@ nodes {
 }
 nodes {
   position {
-    x: 300.0
+    x: 568.0
     y: 400.0
     z: 0.0
     w: 1.0
   }
   size {
-    x: 240.0
+    x: 300.0
     y: 60.0
     z: 0.0
     w: 1.0
@@ -141,7 +141,7 @@ nodes {
     w: 1.0
   }
   size {
-    x: 240.0
+    x: 300.0
     y: 60.0
     z: 0.0
     w: 1.0
@@ -157,67 +157,6 @@ nodes {
   font: "system_font"
   id: "btn_create_text"
   parent: "btn_create"
-  pivot: PIVOT_CENTER
-  xanchor: XANCHOR_NONE
-  yanchor: YANCHOR_NONE
-  adjust_mode: ADJUST_MODE_FIT
-  inherit_alpha: true
-  alpha: 1.0
-}
-nodes {
-  position {
-    x: 836.0
-    y: 400.0
-    z: 0.0
-    w: 1.0
-  }
-  size {
-    x: 240.0
-    y: 60.0
-    z: 0.0
-    w: 1.0
-  }
-  color {
-    x: 0.2
-    y: 0.4
-    z: 0.7
-    w: 1.0
-  }
-  type: TYPE_BOX
-  texture: "game/white"
-  id: "btn_refresh"
-  pivot: PIVOT_CENTER
-  xanchor: XANCHOR_NONE
-  yanchor: YANCHOR_NONE
-  adjust_mode: ADJUST_MODE_FIT
-  inherit_alpha: true
-  alpha: 1.0
-  size_mode: SIZE_MODE_MANUAL
-}
-nodes {
-  position {
-    x: 0.0
-    y: 0.0
-    z: 0.0
-    w: 1.0
-  }
-  size {
-    x: 240.0
-    y: 60.0
-    z: 0.0
-    w: 1.0
-  }
-  color {
-    x: 1.0
-    y: 1.0
-    z: 1.0
-    w: 1.0
-  }
-  type: TYPE_TEXT
-  text: "REFRESH LIST"
-  font: "system_font"
-  id: "btn_refresh_text"
-  parent: "btn_refresh"
   pivot: PIVOT_CENTER
   xanchor: XANCHOR_NONE
   yanchor: YANCHOR_NONE
@@ -248,6 +187,97 @@ nodes {
   text: "No rooms found. Create one!"
   font: "system_font"
   id: "rooms_text"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+}
+nodes {
+  position {
+    x: 568.0
+    y: 120.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 800.0
+    y: 30.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 0.5
+    y: 0.8
+    z: 0.5
+    w: 1.0
+  }
+  type: TYPE_TEXT
+  text: ""
+  font: "system_font"
+  id: "lobby_text"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+}
+nodes {
+  position {
+    x: 568.0
+    y: 60.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 300.0
+    y: 60.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 0.8
+    y: 0.2
+    z: 0.2
+    w: 1.0
+  }
+  type: TYPE_BOX
+  texture: "game/white"
+  id: "btn_start"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+  size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 300.0
+    y: 60.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+  type: TYPE_TEXT
+  text: "START GAME"
+  font: "system_font"
+  id: "btn_start_text"
+  parent: "btn_start"
   pivot: PIVOT_CENTER
   xanchor: XANCHOR_NONE
   yanchor: YANCHOR_NONE

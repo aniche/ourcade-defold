@@ -12,6 +12,9 @@ function init(self)
 	local s = 0.4032
 	go.set_scale(vmath.vector3(s, s, 1))
 
+	-- Shadow
+	go.set("#shadow", "tint", vmath.vector4(0, 0, 0, 0.3))
+
 	-- Health bar colors (blue-ish tint to distinguish from local player)
 	go.set("#hp_bg", "tint", vmath.vector4(0.2, 0.2, 0.2, 0.8))
 	go.set("#hp_bar", "tint", vmath.vector4(0.1, 0.5, 0.9, 1))
@@ -22,7 +25,7 @@ function init(self)
 
 	local full_name = self.char_prefix .. "_idle"
 	self.current_anim = full_name
-	sprite.play_flipbook("#sprite", full_name)
+	sprite.play_flipbook("#sprite", full_name, nil, { playback_rate = 0.25 })
 end
 
 function update(self, dt)
@@ -45,7 +48,11 @@ function on_message(self, message_id, message, sender)
 			local full_name = self.char_prefix .. "_" .. message.anim
 			if self.current_anim ~= full_name then
 				self.current_anim = full_name
-				sprite.play_flipbook("#sprite", full_name)
+				local props = nil
+				if message.anim == "idle" then
+					props = { playback_rate = 0.25 }
+				end
+				sprite.play_flipbook("#sprite", full_name, nil, props)
 			end
 		end
 
@@ -62,6 +69,6 @@ function on_message(self, message_id, message, sender)
 		self.current_anim = ""
 		local full_name = self.char_prefix .. "_idle"
 		self.current_anim = full_name
-		sprite.play_flipbook("#sprite", full_name)
+		sprite.play_flipbook("#sprite", full_name, nil, { playback_rate = 0.25 })
 	end
 end

@@ -3,6 +3,26 @@ components {
   component: "/main/enemy.script"
 }
 embedded_components {
+  id: "shadow"
+  type: "sprite"
+  data: "default_animation: \"circle\"\n"
+  "material: \"/builtins/materials/sprite.material\"\n"
+  "textures {\n"
+  "  sampler: \"texture_sampler\"\n"
+  "  texture: \"/main/game.atlas\"\n"
+  "}\n"
+  "size_mode: SIZE_MODE_MANUAL\n"
+  "size {\n"
+  "  x: 120.0\n"
+  "  y: 30.0\n"
+  "}\n"
+  ""
+  position {
+    y: -180.0
+    z: -0.01
+  }
+}
+embedded_components {
   id: "sprite"
   type: "sprite"
   data: "default_animation: \"avshalom_idle\"\n"
