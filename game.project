@@ -1,6 +1,6 @@
 [project]
 title = Ourcade
-dependencies = https://github.com/heroiclabs/nakama-defold/archive/refs/heads/master.zip,https://github.com/defold/extension-websocket/archive/refs/heads/master.zip
+dependencies = https://github.com/heroiclabs/nakama-defold/archive/refs/heads/master.zip,https://github.com/defold/extension-websocket/archive/refs/heads/master.zip,https://github.com/defold/extension-webview/archive/master.zip,https://github.com/defold/extension-camera/archive/refs/tags/2.2.2.zip
 
 [bootstrap]
 main_collection = /main/main.collectionc
@@ -39,6 +39,7 @@ app_icon_144x144 = /assets/app_icons/icon_144.png
 app_icon_192x192 = /assets/app_icons/icon_192.png
 input_method = HiddenInputField
 architectures = arm64-v8a
+manifest = /main/AndroidManifest.xml
 
 [script]
 shared_state = 1

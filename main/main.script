@@ -65,6 +65,7 @@ local function spawn_enemy(self, spawn_index, spawn_total)
 
 	_G._next_enemy_char_id = entry.char_id
 	_G._next_enemy_atlas = entry.atlas
+	_G._next_enemy_has_fall = entry.has_fall or false
 
 	self.enemy_idx_counter = self.enemy_idx_counter + 1
 	local enemy_idx = self.enemy_idx_counter
@@ -401,6 +402,7 @@ function on_message(self, message_id, message, sender)
 		table.insert(self.spawn_pool, {
 			char_id = message.char_id,
 			atlas = message.atlas,
+			has_fall = message.has_fall or false,
 		})
 
 	elseif message_id == hash("enemy_killed") then

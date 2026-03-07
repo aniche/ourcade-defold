@@ -28,35 +28,770 @@ local DYN_COLORS = {
 	vmath.vector4(0.3, 0.8, 0.8, 1),
 }
 
+local CREATE_API_URL = "http://192.168.5.102:8000/sprites/characters/create-and-publish"
+
+local IS_HTML5 = (html5 ~= nil)
+local IS_MOBILE = (sys.get_sys_info().system_name == "Android" or sys.get_sys_info().system_name == "iPhone OS")
+
+local GENDER_OPTIONS = { "male", "female", "non-binary", "other" }
+
+-- Form field definitions
+local FORM_FIELDS = {
+	{ key = "name", label = "Name", type = "text" },
+	{ key = "gender", label = "Gender", type = "select", options = GENDER_OPTIONS },
+	{ key = "height", label = "Height", type = "slider", min = 100, max = 200 },
+	{ key = "description", label = "Desc", type = "text" },
+	{ key = "image", label = "Image", type = "file" },
+}
+
+local FORM_X = 568
+local FORM_START_Y = 450
+local FORM_ROW_H = 52
+local FIELD_W = 400
+local FIELD_H = 36
+local LABEL_W = 140
+
+local SLIDER_W = FIELD_W - LABEL_W
+local SLIDER_HANDLE_W = 16
+
+-- Base64 decoder for reading file data from HTML5 FileReader
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local function base64_decode(data)
+	local lookup = {}
+	for i = 1, #B64 do lookup[B64:sub(i, i)] = i - 1 end
+	data = data:gsub("[^%w%+%/=]", "")
+	local out = {}
+	for i = 1, #data, 4 do
+		local a = lookup[data:sub(i, i)] or 0
+		local b = lookup[data:sub(i+1, i+1)] or 0
+		local c = lookup[data:sub(i+2, i+2)] or 0
+		local d = lookup[data:sub(i+3, i+3)] or 0
+		local n = a * 262144 + b * 4096 + c * 64 + d
+		table.insert(out, string.char(math.floor(n / 65536) % 256))
+		if data:sub(i+2, i+2) ~= "=" then
+			table.insert(out, string.char(math.floor(n / 256) % 256))
+		end
+		if data:sub(i+3, i+3) ~= "=" then
+			table.insert(out, string.char(n % 256))
+		end
+	end
+	return table.concat(out)
+end
+
+-- ============================================================
+-- hide / show helpers for the character selection grid
+-- ============================================================
+
+local function hide_all(self)
+	gui.set_enabled(gui.get_node("bg"), false)
+	for _, c in ipairs(CHARACTERS) do
+		gui.set_enabled(gui.get_node(c.node), false)
+	end
+	gui.set_enabled(gui.get_node("btn_create_form"), false)
+	for _, entry in ipairs(self.dynamic_chars) do
+		gui.set_enabled(entry.box_node, false)
+		gui.set_enabled(entry.text_node, false)
+	end
+end
+
+local function show_select(self)
+	gui.set_enabled(gui.get_node("bg"), true)
+	for _, char in ipairs(CHARACTERS) do
+		gui.set_enabled(gui.get_node(char.node), true)
+	end
+	gui.set_enabled(gui.get_node("btn_create_form"), true)
+	for _, entry in ipairs(self.dynamic_chars) do
+		gui.set_enabled(entry.box_node, true)
+		gui.set_enabled(entry.text_node, true)
+	end
+end
+
+-- ============================================================
+-- Minimal BMP encoder for camera RGB data
+-- ============================================================
+
+local function encode_bmp(rgb_data, width, height)
+	local row_size = width * 3
+	local padding = (4 - (row_size % 4)) % 4
+	local padded_row = row_size + padding
+	local pixel_size = padded_row * height
+	local file_size = 54 + pixel_size
+
+	local function u16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
+	local function u32(v)
+		return string.char(v % 256, math.floor(v / 256) % 256,
+			math.floor(v / 65536) % 256, math.floor(v / 16777216) % 256)
+	end
+
+	local parts = {}
+	parts[#parts + 1] = "BM"
+	parts[#parts + 1] = u32(file_size)
+	parts[#parts + 1] = u32(0)
+	parts[#parts + 1] = u32(54)
+	parts[#parts + 1] = u32(40)
+	parts[#parts + 1] = u32(width)
+	parts[#parts + 1] = u32(height)
+	parts[#parts + 1] = u16(1)
+	parts[#parts + 1] = u16(24)
+	parts[#parts + 1] = u32(0)
+	parts[#parts + 1] = u32(pixel_size)
+	parts[#parts + 1] = u32(2835)
+	parts[#parts + 1] = u32(2835)
+	parts[#parts + 1] = u32(0)
+	parts[#parts + 1] = u32(0)
+
+	local pad_str = padding > 0 and string.rep("\0", padding) or ""
+	for y = height - 1, 0, -1 do
+		local offset = y * row_size
+		for x = 0, width - 1 do
+			local i = offset + x * 3 + 1
+			local r = rgb_data:byte(i) or 0
+			local g = rgb_data:byte(i + 1) or 0
+			local b = rgb_data:byte(i + 2) or 0
+			parts[#parts + 1] = string.char(b, g, r)
+		end
+		if padding > 0 then
+			parts[#parts + 1] = pad_str
+		end
+	end
+
+	return table.concat(parts)
+end
+
+-- ============================================================
+-- Camera viewer overlay
+-- ============================================================
+
+local CAMERA_TEX_ID = "camera_preview_tex"
+
+local function destroy_camera_viewer(self)
+	if self.camera_active and camera then
+		pcall(camera.stop_capture)
+		self.camera_active = false
+	end
+	if self.camera_nodes then
+		for _, n in ipairs(self.camera_nodes) do
+			gui.delete_node(n)
+		end
+		self.camera_nodes = nil
+	end
+	if self.camera_tex_created then
+		pcall(gui.delete_texture, CAMERA_TEX_ID)
+		self.camera_tex_created = false
+	end
+	self.camera_preview_node = nil
+	self.camera_snap_btn = nil
+	self.camera_close_btn = nil
+	self.camera_status_node = nil
+	self.camera_viewer_open = false
+end
+
+local function snap_camera(self)
+	if not self.camera_active then return end
+
+	local ok, frame = pcall(camera.get_frame)
+	if ok and frame then
+		local info_ok, info = pcall(camera.get_info)
+		if info_ok and info then
+			local rgb_bytes = buffer.get_bytes(frame, "rgb")
+			self.form_image_data = encode_bmp(rgb_bytes, info.width, info.height)
+			self.form_image_filename = "camera_photo.bmp"
+			self.form_image_width = info.width
+			self.form_image_height = info.height
+
+			if self.form_image_label then
+				gui.set_text(self.form_image_label, "Photo captured (" .. info.width .. "x" .. info.height .. ")")
+				gui.set_color(self.form_image_label, vmath.vector4(0.8, 1, 0.8, 1))
+			end
+
+			destroy_camera_viewer(self)
+		end
+	else
+		if self.camera_status_node then
+			gui.set_text(self.camera_status_node, "Failed to capture")
+			gui.set_color(self.camera_status_node, vmath.vector4(1, 0.3, 0.3, 1))
+		end
+	end
+end
+
+local function create_camera_viewer(self)
+	self.camera_nodes = {}
+	self.camera_viewer_open = true
+
+	local function track(node)
+		table.insert(self.camera_nodes, node)
+		return node
+	end
+
+	local bg = track(gui.new_box_node(vmath.vector3(568, 320, 0), vmath.vector3(1136, 640, 0)))
+	gui.set_color(bg, vmath.vector4(0.05, 0.05, 0.05, 1))
+	gui.set_texture(bg, "game")
+	gui.play_flipbook(bg, "white")
+
+	local preview = track(gui.new_box_node(vmath.vector3(568, 350, 0), vmath.vector3(480, 640, 0)))
+	gui.set_color(preview, vmath.vector4(0.15, 0.15, 0.15, 1))
+	gui.set_texture(preview, "game")
+	gui.play_flipbook(preview, "white")
+	gui.set_rotation(preview, vmath.vector3(0, 0, 90))
+	self.camera_preview_node = preview
+
+	local status = track(gui.new_text_node(vmath.vector3(568, 580, 0), "Starting camera..."))
+	gui.set_font(status, "system_font")
+	gui.set_color(status, vmath.vector4(1, 1, 0.5, 1))
+	gui.set_scale(status, vmath.vector3(0.7, 0.7, 1))
+	self.camera_status_node = status
+
+	local snap_btn = track(gui.new_box_node(vmath.vector3(568, 60, 0), vmath.vector3(160, 50, 0)))
+	gui.set_texture(snap_btn, "game")
+	gui.play_flipbook(snap_btn, "white")
+	gui.set_color(snap_btn, vmath.vector4(0.8, 0.2, 0.2, 1))
+	self.camera_snap_btn = snap_btn
+
+	local snap_lbl = track(gui.new_text_node(vmath.vector3(0, 0, 0), "SNAP"))
+	gui.set_font(snap_lbl, "system_font")
+	gui.set_color(snap_lbl, vmath.vector4(1, 1, 1, 1))
+	gui.set_scale(snap_lbl, vmath.vector3(0.8, 0.8, 1))
+	gui.set_parent(snap_lbl, snap_btn)
+
+	local close_btn = track(gui.new_box_node(vmath.vector3(1086, 600, 0), vmath.vector3(80, 40, 0)))
+	gui.set_texture(close_btn, "game")
+	gui.play_flipbook(close_btn, "white")
+	gui.set_color(close_btn, vmath.vector4(0.5, 0.2, 0.2, 1))
+	self.camera_close_btn = close_btn
+
+	local close_lbl = track(gui.new_text_node(vmath.vector3(0, 0, 0), "X"))
+	gui.set_font(close_lbl, "system_font")
+	gui.set_color(close_lbl, vmath.vector4(1, 1, 1, 1))
+	gui.set_scale(close_lbl, vmath.vector3(0.7, 0.7, 1))
+	gui.set_parent(close_lbl, close_btn)
+
+	if not camera then
+		gui.set_text(status, "Camera not available on this device")
+		gui.set_color(status, vmath.vector4(1, 0.3, 0.3, 1))
+		return
+	end
+
+	camera.start_capture(camera.CAMERA_TYPE_BACK, camera.CAPTURE_QUALITY_MEDIUM, function(self_cb, message)
+		if not self.camera_viewer_open then return end
+		if message == camera.CAMERA_STARTED then
+			self.camera_active = true
+			local info = camera.get_info()
+			if info then
+				local w = info.width
+				local h = info.height
+				if gui.new_texture(CAMERA_TEX_ID, w, h, "rgb", string.rep("\0", w * h * 3)) then
+					self.camera_tex_created = true
+					gui.set_texture(self.camera_preview_node, CAMERA_TEX_ID)
+					gui.set_color(self.camera_preview_node, vmath.vector4(1, 1, 1, 1))
+					self.camera_width = w
+					self.camera_height = h
+				end
+			end
+			gui.set_text(self.camera_status_node, "")
+		elseif message == camera.CAMERA_NOT_PERMITTED then
+			gui.set_text(self.camera_status_node, "Camera permission denied")
+			gui.set_color(self.camera_status_node, vmath.vector4(1, 0.3, 0.3, 1))
+		elseif message == camera.CAMERA_ERROR then
+			gui.set_text(self.camera_status_node, "Camera error")
+			gui.set_color(self.camera_status_node, vmath.vector4(1, 0.3, 0.3, 1))
+		end
+	end)
+end
+
+local function open_camera_viewer(self)
+	create_camera_viewer(self)
+end
+
+-- ============================================================
+-- In-app form helpers
+-- ============================================================
+
+local function highlight_active_field(self)
+	for i, f in ipairs(self.form_fields) do
+		if f.type == "file" then
+			-- file button keeps its own color
+		elseif f.type == "slider" then
+			-- slider keeps its own color
+		elseif i == self.form_active_field then
+			gui.set_color(f.box_node, vmath.vector4(0.3, 0.3, 0.5, 1))
+		else
+			gui.set_color(f.box_node, vmath.vector4(0.2, 0.2, 0.25, 1))
+		end
+	end
+end
+
+local function update_field_text(self, idx)
+	local f = self.form_fields[idx]
+	gui.set_text(f.text_node, self.form_data[f.key])
+end
+
+local function update_slider(self, idx, value)
+	local f = self.form_fields[idx]
+	local clamped = math.max(f.min, math.min(f.max, math.floor(value + 0.5)))
+	self.form_data[f.key] = tostring(clamped)
+	gui.set_text(f.text_node, tostring(clamped) .. " cm")
+
+	-- Update handle position
+	local t = (clamped - f.min) / (f.max - f.min)
+	local track_left = -SLIDER_W / 2 + SLIDER_HANDLE_W / 2
+	local track_right = SLIDER_W / 2 - SLIDER_HANDLE_W / 2
+	local hx = track_left + t * (track_right - track_left)
+	gui.set_position(f.handle_node, vmath.vector3(hx, 0, 0))
+end
+
+local function destroy_form(self)
+	if not self.form_nodes then return end
+	for _, n in ipairs(self.form_nodes) do
+		gui.delete_node(n)
+	end
+	self.form_nodes = nil
+	self.form_fields = nil
+	self.form_data = nil
+	self.form_active_field = nil
+	self.form_status_node = nil
+	self.form_submit_node = nil
+	self.form_cancel_node = nil
+	self.form_image_data = nil
+	self.form_image_filename = nil
+	self.form_image_btn = nil
+	self.form_camera_btn = nil
+	self.form_image_label = nil
+	self.form_waiting_for_file = false
+	self.form_dragging_slider = nil
+	destroy_camera_viewer(self)
+end
+
+local function close_form(self)
+	self.form_mode = false
+	gui.hide_keyboard()
+	destroy_form(self)
+	show_select(self)
+end
+
+-- ============================================================
+-- File picker helpers
+-- ============================================================
+
+local function open_file_picker_html5(self)
+	html5.run([[
+		if (!window._defold_file_input) {
+			var input = document.createElement('input');
+			input.type = 'file';
+			input.accept = 'image/*';
+			input.style.display = 'none';
+			input.id = '_defold_file_input';
+			input.addEventListener('change', function(e) {
+				var file = e.target.files[0];
+				if (file) {
+					window._defold_selected_filename = file.name;
+					var reader = new FileReader();
+					reader.onload = function(ev) {
+						window._defold_file_b64 = ev.target.result.split(',')[1];
+						window._defold_file_ready = 'true';
+					};
+					reader.readAsDataURL(file);
+				}
+			});
+			document.body.appendChild(input);
+		}
+		window._defold_file_ready = 'false';
+		window._defold_file_b64 = null;
+		window._defold_selected_filename = null;
+		window._defold_file_input.value = '';
+		window._defold_file_input.click();
+	]])
+	self.form_waiting_for_file = true
+end
+
+local function poll_file_picker_html5(self)
+	if not self.form_waiting_for_file then return end
+	local ready = html5.run("window._defold_file_ready || 'false'")
+	if ready == "true" then
+		self.form_waiting_for_file = false
+		local filename = html5.run("window._defold_selected_filename || ''")
+		local b64_data = html5.run("window._defold_file_b64 || ''")
+		if b64_data ~= "" then
+			self.form_image_data = base64_decode(b64_data)
+			self.form_image_filename = filename
+			gui.set_text(self.form_image_label, filename)
+			gui.set_color(self.form_image_label, vmath.vector4(0.8, 1, 0.8, 1))
+		end
+		html5.run("window._defold_file_b64 = null;")
+	end
+end
+
+local function open_file_picker_desktop(self)
+	local sys_info = sys.get_sys_info()
+	local os_name = sys_info.system_name
+	local cmd = nil
+
+	if os_name == "Darwin" then
+		cmd = [[osascript -e 'set theFile to choose file of type {"public.image"} with prompt "Select an image"' -e 'POSIX path of theFile' 2>/dev/null]]
+	elseif os_name == "Linux" then
+		cmd = [[zenity --file-selection --file-filter="Images | *.png *.jpg *.jpeg *.gif *.webp" --title="Select an image" 2>/dev/null]]
+	elseif os_name == "Windows" then
+		cmd = [[powershell -Command "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.OpenFileDialog; $f.Filter = 'Images|*.png;*.jpg;*.jpeg;*.gif;*.webp'; if ($f.ShowDialog() -eq 'OK') { $f.FileName }"]]
+	end
+
+	if not cmd then
+		gui.set_text(self.form_image_label, "File picker not supported")
+		gui.set_color(self.form_image_label, vmath.vector4(1, 0.3, 0.3, 1))
+		return
+	end
+
+	local handle = io.popen(cmd)
+	if not handle then
+		gui.set_text(self.form_image_label, "Failed to open file picker")
+		gui.set_color(self.form_image_label, vmath.vector4(1, 0.3, 0.3, 1))
+		return
+	end
+
+	local path = handle:read("*a")
+	handle:close()
+	path = path and path:match("^%s*(.-)%s*$") or ""
+
+	if path == "" then return end
+
+	local file = io.open(path, "rb")
+	if file then
+		self.form_image_data = file:read("*a")
+		file:close()
+		self.form_image_filename = path:match("[^/\\]+$") or path
+		gui.set_text(self.form_image_label, self.form_image_filename)
+		gui.set_color(self.form_image_label, vmath.vector4(0.8, 1, 0.8, 1))
+	else
+		gui.set_text(self.form_image_label, "Failed to read file")
+		gui.set_color(self.form_image_label, vmath.vector4(1, 0.3, 0.3, 1))
+	end
+end
+
+local function open_file_picker(self)
+	if IS_HTML5 then
+		open_file_picker_html5(self)
+	else
+		open_file_picker_desktop(self)
+	end
+end
+
+-- ============================================================
+-- Form submit
+-- ============================================================
+
+local function submit_form(self)
+	local name = self.form_data.name
+	if name == "" then
+		gui.set_text(self.form_status_node, "Name is required!")
+		return
+	end
+
+	gui.set_text(self.form_status_node, "Submitting...")
+	gui.set_color(self.form_submit_node, vmath.vector4(0.4, 0.4, 0.4, 1))
+	self.form_submitting = true
+
+	local boundary = "----DefoldBoundary" .. os.time()
+	local parts = {}
+
+	local function add_field(key, value)
+		if value and value ~= "" then
+			table.insert(parts, "--" .. boundary)
+			table.insert(parts, 'Content-Disposition: form-data; name="' .. key .. '"')
+			table.insert(parts, "")
+			table.insert(parts, value)
+		end
+	end
+
+	add_field("name", self.form_data.name)
+	add_field("gender", self.form_data.gender)
+	add_field("height", self.form_data.height)
+	add_field("description", self.form_data.description)
+
+	if self.form_image_data and self.form_image_filename then
+		local fname = self.form_image_filename
+		local mime = "application/octet-stream"
+		if fname:match("%.png$") then mime = "image/png"
+		elseif fname:match("%.jpe?g$") then mime = "image/jpeg"
+		elseif fname:match("%.gif$") then mime = "image/gif"
+		elseif fname:match("%.webp$") then mime = "image/webp"
+		elseif fname:match("%.bmp$") then mime = "image/bmp"
+		end
+		table.insert(parts, "--" .. boundary)
+		table.insert(parts, 'Content-Disposition: form-data; name="image"; filename="' .. fname .. '"')
+		table.insert(parts, "Content-Type: " .. mime)
+		table.insert(parts, "")
+		table.insert(parts, self.form_image_data)
+	end
+
+	table.insert(parts, "--" .. boundary .. "--")
+	table.insert(parts, "")
+
+	local body = table.concat(parts, "\r\n")
+	local headers = {
+		["Content-Type"] = "multipart/form-data; boundary=" .. boundary,
+	}
+
+	http.request(CREATE_API_URL, "POST", function(self_cb, id, response)
+		if not self.form_mode then return end
+		self.form_submitting = false
+
+		if response.status >= 200 and response.status < 300 then
+			gui.set_text(self.form_status_node, "Character created! Restarting...")
+			gui.set_color(self.form_status_node, vmath.vector4(0.3, 1, 0.3, 1))
+			timer.delay(1.5, false, function()
+				msg.post("@system:", "reboot")
+			end)
+		else
+			local err_msg = "Error: " .. tostring(response.status)
+			if response.response and response.response ~= "" then
+				local ok, data = pcall(json.decode, response.response)
+				if ok and data and data.error then
+					err_msg = err_msg .. " - " .. data.error
+				elseif ok and data and data.detail then
+					err_msg = err_msg .. " - " .. tostring(data.detail)
+				end
+			end
+			gui.set_text(self.form_status_node, err_msg)
+			gui.set_color(self.form_status_node, vmath.vector4(1, 0.3, 0.3, 1))
+			gui.set_color(self.form_submit_node, vmath.vector4(0.2, 0.7, 0.3, 1))
+		end
+	end, headers, body)
+end
+
+-- ============================================================
+-- Form UI (created dynamically)
+-- ============================================================
+
+local function create_form(self)
+	self.form_nodes = {}
+	self.form_fields = {}
+	self.form_data = { name = "", gender = "male", height = "150", description = "", image = "" }
+	self.form_active_field = 1
+	self.form_gender_idx = 1
+	self.form_image_data = nil
+	self.form_image_filename = nil
+	self.form_waiting_for_file = false
+	self.form_dragging_slider = nil
+
+	local function track(node)
+		table.insert(self.form_nodes, node)
+		return node
+	end
+
+	-- Overlay background
+	local overlay = track(gui.new_box_node(vmath.vector3(568, 320, 0), vmath.vector3(1136, 640, 0)))
+	gui.set_color(overlay, vmath.vector4(0.1, 0.1, 0.15, 0.95))
+	gui.set_texture(overlay, "game")
+	gui.play_flipbook(overlay, "white")
+
+	-- Title
+	local title = track(gui.new_text_node(vmath.vector3(FORM_X, 530, 0), "CREATE CHARACTER"))
+	gui.set_font(title, "system_font")
+	gui.set_color(title, vmath.vector4(1, 0.85, 0.2, 1))
+
+	-- Fields
+	for i, field in ipairs(FORM_FIELDS) do
+		local y = FORM_START_Y - (i - 1) * FORM_ROW_H
+
+		local lbl = track(gui.new_text_node(vmath.vector3(FORM_X - FIELD_W / 2 + LABEL_W / 2, y, 0), field.label))
+		gui.set_font(lbl, "system_font")
+		gui.set_color(lbl, vmath.vector4(0.8, 0.8, 0.8, 1))
+		gui.set_scale(lbl, vmath.vector3(0.8, 0.8, 1))
+
+		if field.type == "file" then
+			-- "File" button
+			local btn_x = FORM_X + LABEL_W / 2 - (FIELD_W - LABEL_W) / 2 + 50
+			local btn = track(gui.new_box_node(vmath.vector3(btn_x, y, 0), vmath.vector3(100, FIELD_H, 0)))
+			gui.set_texture(btn, "game")
+			gui.play_flipbook(btn, "white")
+			gui.set_color(btn, vmath.vector4(0.3, 0.4, 0.6, 1))
+			self.form_image_btn = btn
+
+			local btn_lbl = track(gui.new_text_node(vmath.vector3(0, 0, 0), "File"))
+			gui.set_font(btn_lbl, "system_font")
+			gui.set_color(btn_lbl, vmath.vector4(1, 1, 1, 1))
+			gui.set_scale(btn_lbl, vmath.vector3(0.6, 0.6, 1))
+			gui.set_parent(btn_lbl, btn)
+
+			-- "Camera" button
+			local cam_x = btn_x + 110
+			local cam_btn = track(gui.new_box_node(vmath.vector3(cam_x, y, 0), vmath.vector3(100, FIELD_H, 0)))
+			gui.set_texture(cam_btn, "game")
+			gui.play_flipbook(cam_btn, "white")
+			gui.set_color(cam_btn, vmath.vector4(0.6, 0.3, 0.4, 1))
+			self.form_camera_btn = cam_btn
+
+			local cam_lbl = track(gui.new_text_node(vmath.vector3(0, 0, 0), "Camera"))
+			gui.set_font(cam_lbl, "system_font")
+			gui.set_color(cam_lbl, vmath.vector4(1, 1, 1, 1))
+			gui.set_scale(cam_lbl, vmath.vector3(0.6, 0.6, 1))
+			gui.set_parent(cam_lbl, cam_btn)
+
+			-- Filename display (below the buttons)
+			local fname = track(gui.new_text_node(vmath.vector3(FORM_X + 20, y - 28, 0), "No file selected"))
+			gui.set_font(fname, "system_font")
+			gui.set_color(fname, vmath.vector4(0.6, 0.6, 0.6, 1))
+			gui.set_scale(fname, vmath.vector3(0.5, 0.5, 1))
+			self.form_image_label = fname
+
+			table.insert(self.form_fields, {
+				key = field.key,
+				type = "file",
+				box_node = btn,
+				text_node = fname,
+			})
+
+		elseif field.type == "slider" then
+			-- Slider track
+			local box_x = FORM_X + LABEL_W / 2
+			local track_node = track(gui.new_box_node(vmath.vector3(box_x, y, 0), vmath.vector3(SLIDER_W, 8, 0)))
+			gui.set_texture(track_node, "game")
+			gui.play_flipbook(track_node, "white")
+			gui.set_color(track_node, vmath.vector4(0.3, 0.3, 0.35, 1))
+
+			-- Slider handle
+			local default_val = 150
+			local t = (default_val - field.min) / (field.max - field.min)
+			local track_left = -SLIDER_W / 2 + SLIDER_HANDLE_W / 2
+			local track_right = SLIDER_W / 2 - SLIDER_HANDLE_W / 2
+			local hx = track_left + t * (track_right - track_left)
+
+			local handle = track(gui.new_box_node(vmath.vector3(hx, 0, 0), vmath.vector3(SLIDER_HANDLE_W, FIELD_H, 0)))
+			gui.set_texture(handle, "game")
+			gui.play_flipbook(handle, "white")
+			gui.set_color(handle, vmath.vector4(0.5, 0.7, 0.9, 1))
+			gui.set_parent(handle, track_node)
+
+			-- Value text (to the right of slider)
+			local val_text = track(gui.new_text_node(vmath.vector3(SLIDER_W / 2 + 40, 0, 0), tostring(default_val) .. " cm"))
+			gui.set_font(val_text, "system_font")
+			gui.set_color(val_text, vmath.vector4(1, 1, 1, 1))
+			gui.set_scale(val_text, vmath.vector3(0.6, 0.6, 1))
+			gui.set_parent(val_text, track_node)
+
+			table.insert(self.form_fields, {
+				key = field.key,
+				type = "slider",
+				box_node = track_node,
+				handle_node = handle,
+				text_node = val_text,
+				min = field.min,
+				max = field.max,
+				track_x = box_x,
+			})
+		else
+			local box_x = FORM_X + LABEL_W / 2
+			local box = track(gui.new_box_node(vmath.vector3(box_x, y, 0), vmath.vector3(FIELD_W - LABEL_W, FIELD_H, 0)))
+			gui.set_texture(box, "game")
+			gui.play_flipbook(box, "white")
+			gui.set_color(box, vmath.vector4(0.2, 0.2, 0.25, 1))
+
+			local default_text = ""
+			if field.type == "select" then
+				default_text = field.options[1]
+			end
+			local val = track(gui.new_text_node(vmath.vector3(0, 0, 0), default_text))
+			gui.set_font(val, "system_font")
+			gui.set_color(val, vmath.vector4(1, 1, 1, 1))
+			gui.set_scale(val, vmath.vector3(0.7, 0.7, 1))
+			gui.set_parent(val, box)
+
+			table.insert(self.form_fields, {
+				key = field.key,
+				type = field.type,
+				box_node = box,
+				text_node = val,
+				options = field.options,
+			})
+		end
+	end
+
+	highlight_active_field(self)
+
+	-- Submit button
+	local submit_y = FORM_START_Y - #FORM_FIELDS * FORM_ROW_H - 10
+	local submit = track(gui.new_box_node(vmath.vector3(FORM_X - 80, submit_y, 0), vmath.vector3(140, 44, 0)))
+	gui.set_texture(submit, "game")
+	gui.play_flipbook(submit, "white")
+	gui.set_color(submit, vmath.vector4(0.2, 0.7, 0.3, 1))
+	self.form_submit_node = submit
+
+	local submit_lbl = track(gui.new_text_node(vmath.vector3(0, 0, 0), "SUBMIT"))
+	gui.set_font(submit_lbl, "system_font")
+	gui.set_color(submit_lbl, vmath.vector4(1, 1, 1, 1))
+	gui.set_scale(submit_lbl, vmath.vector3(0.8, 0.8, 1))
+	gui.set_parent(submit_lbl, submit)
+
+	-- Cancel button
+	local cancel = track(gui.new_box_node(vmath.vector3(FORM_X + 80, submit_y, 0), vmath.vector3(140, 44, 0)))
+	gui.set_texture(cancel, "game")
+	gui.play_flipbook(cancel, "white")
+	gui.set_color(cancel, vmath.vector4(0.6, 0.2, 0.2, 1))
+	self.form_cancel_node = cancel
+
+	local cancel_lbl = track(gui.new_text_node(vmath.vector3(0, 0, 0), "CANCEL"))
+	gui.set_font(cancel_lbl, "system_font")
+	gui.set_color(cancel_lbl, vmath.vector4(1, 1, 1, 1))
+	gui.set_scale(cancel_lbl, vmath.vector3(0.8, 0.8, 1))
+	gui.set_parent(cancel_lbl, cancel)
+
+	-- Status text
+	local status = track(gui.new_text_node(vmath.vector3(FORM_X, submit_y - 40, 0), ""))
+	gui.set_font(status, "system_font")
+	gui.set_color(status, vmath.vector4(1, 1, 0.5, 1))
+	gui.set_scale(status, vmath.vector3(0.7, 0.7, 1))
+	self.form_status_node = status
+end
+
+-- ============================================================
+-- Lifecycle
+-- ============================================================
+
 function init(self)
 	self.active = false
+	self.form_mode = false
+	self.form_submitting = false
 	self.dynamic_chars = {}
 	self.dynamic_nodes = {}
 
 	-- Start hidden
 	gui.set_enabled(gui.get_node("bg"), false)
+	gui.set_enabled(gui.get_node("btn_create_form"), false)
 	for _, char in ipairs(CHARACTERS) do
 		gui.set_enabled(gui.get_node(char.node), false)
 	end
 end
 
 function final(self)
+	if self.camera_active and camera then
+		pcall(camera.stop_capture)
+		self.camera_active = false
+	end
 	msg.post(".", "release_input_focus")
+end
+
+function update(self, dt)
+	if IS_HTML5 and self.form_mode and self.form_waiting_for_file then
+		poll_file_picker_html5(self)
+	end
+	if self.camera_active and self.camera_tex_created and self.camera_preview_node then
+		local frame = camera.get_frame()
+		if frame then
+			local bytes = buffer.get_bytes(frame, "rgb")
+			if bytes then
+				gui.set_texture_data(CAMERA_TEX_ID, self.camera_width, self.camera_height, "rgb", bytes, true)
+			end
+		end
+	end
 end
 
 function on_message(self, message_id, message, sender)
 	if message_id == hash("show") then
 		self.active = true
+		self.form_mode = false
 		self.from_multiplayer = net.in_match
-		gui.set_enabled(gui.get_node("bg"), true)
-		for _, char in ipairs(CHARACTERS) do
-			gui.set_enabled(gui.get_node(char.node), true)
-		end
-		for _, entry in ipairs(self.dynamic_chars) do
-			gui.set_enabled(entry.box_node, true)
-			gui.set_enabled(entry.text_node, true)
-		end
+		show_select(self)
 		msg.post(".", "acquire_input_focus")
+
+		msg.post("/loader#script", "reload")
 
 	elseif message_id == hash("new_character_loaded") then
 		local char_id = message.char_id
@@ -64,7 +799,6 @@ function on_message(self, message_id, message, sender)
 		local index = #self.dynamic_chars + 1
 		local color_idx = ((index - 1) % #DYN_COLORS) + 1
 
-		-- Create box node for this character
 		local x = DYN_START_X + (index - 1) * DYN_SPACING
 		local pos = vmath.vector3(x, DYN_Y, 0)
 		local size = vmath.vector3(DYN_SIZE, DYN_SIZE, 0)
@@ -72,7 +806,6 @@ function on_message(self, message_id, message, sender)
 		local box = gui.new_box_node(pos, size)
 		gui.set_color(box, vmath.vector4(1, 1, 1, 1))
 
-		-- Try to use the portrait texture from the loader
 		local portrait = _G._char_portraits and _G._char_portraits[char_id]
 		if portrait then
 			local tex_id = "portrait_" .. char_id
@@ -80,20 +813,19 @@ function on_message(self, message_id, message, sender)
 				gui.set_texture(box, tex_id)
 			end
 		else
-			-- Fallback: colored box with label
 			gui.set_color(box, DYN_COLORS[color_idx])
 			gui.set_texture(box, "game")
 			gui.play_flipbook(box, "white")
 		end
 
-		-- Create text label with character name
-		local label = gui.new_text_node(vmath.vector3(0, -DYN_SIZE / 2 - 12, 0), char_id:gsub("_", " "))
+		local display_name = char_id:gsub("_", " "):upper()
+		local label = gui.new_text_node(vmath.vector3(0, -DYN_SIZE / 2 - 12, 0), display_name)
 		gui.set_font(label, "system_font")
 		gui.set_color(label, vmath.vector4(1, 1, 1, 1))
+		gui.set_scale(label, vmath.vector3(0.5, 0.5, 1))
 		gui.set_parent(label, box)
 
-		-- Hide if menu is not active
-		if not self.active then
+		if not self.active or self.form_mode then
 			gui.set_enabled(box, false)
 			gui.set_enabled(label, false)
 		end
@@ -107,25 +839,165 @@ function on_message(self, message_id, message, sender)
 	end
 end
 
-local function hide_all(self)
-	gui.set_enabled(gui.get_node("bg"), false)
-	for _, c in ipairs(CHARACTERS) do
-		gui.set_enabled(gui.get_node(c.node), false)
+-- ============================================================
+-- Slider drag helper
+-- ============================================================
+
+local function handle_slider_drag(self, action)
+	if not self.form_dragging_slider then return false end
+	local f = self.form_fields[self.form_dragging_slider]
+	if not f or f.type ~= "slider" then
+		self.form_dragging_slider = nil
+		return false
 	end
-	for _, entry in ipairs(self.dynamic_chars) do
-		gui.set_enabled(entry.box_node, false)
-		gui.set_enabled(entry.text_node, false)
+
+	-- Convert screen x to slider value
+	local left_x = f.track_x - SLIDER_W / 2
+	local right_x = f.track_x + SLIDER_W / 2
+	local t = (action.x - left_x) / (right_x - left_x)
+	t = math.max(0, math.min(1, t))
+	local value = f.min + t * (f.max - f.min)
+	update_slider(self, self.form_dragging_slider, value)
+
+	if action.released then
+		self.form_dragging_slider = nil
 	end
+	return true
 end
+
+-- ============================================================
+-- Input
+-- ============================================================
 
 function on_input(self, action_id, action)
 	if not self.active then return false end
+
+	-- ---- Camera viewer input ----
+	if self.camera_viewer_open then
+		if action_id == hash("back") and action.pressed then
+			destroy_camera_viewer(self)
+			return true
+		end
+		if action_id == hash("touch") and action.pressed then
+			if self.camera_snap_btn and gui.pick_node(self.camera_snap_btn, action.x, action.y) then
+				snap_camera(self)
+				return true
+			end
+			if self.camera_close_btn and gui.pick_node(self.camera_close_btn, action.x, action.y) then
+				destroy_camera_viewer(self)
+				return true
+			end
+		end
+		return true
+	end
+
+	-- ---- Form mode input ----
+	if self.form_mode then
+		if self.form_submitting then return true end
+
+		-- Slider dragging (handle touch move and release)
+		if self.form_dragging_slider and action_id == hash("touch") then
+			handle_slider_drag(self, action)
+			return true
+		end
+
+		if action_id == hash("back") and action.pressed then
+			close_form(self)
+			return true
+		end
+
+		if action_id == hash("tab") and action.pressed then
+			self.form_active_field = (self.form_active_field % #self.form_fields) + 1
+			highlight_active_field(self)
+			return true
+		end
+
+		if action_id == hash("enter") and action.pressed then
+			submit_form(self)
+			return true
+		end
+
+		if action_id == hash("text") then
+			local f = self.form_fields[self.form_active_field]
+			if f.type == "text" then
+				self.form_data[f.key] = self.form_data[f.key] .. action.text
+				update_field_text(self, self.form_active_field)
+			end
+			return true
+		end
+
+		if action_id == hash("backspace") and (action.pressed or action.repeated) then
+			local f = self.form_fields[self.form_active_field]
+			if f.type == "text" then
+				local val = self.form_data[f.key]
+				if #val > 0 then
+					local len = #val
+					while len > 0 and val:byte(len) >= 128 and val:byte(len) < 192 do
+						len = len - 1
+					end
+					self.form_data[f.key] = val:sub(1, math.max(0, len - 1))
+					update_field_text(self, self.form_active_field)
+				end
+			end
+			return true
+		end
+
+		if action_id == hash("touch") and action.pressed then
+			-- Check camera button
+			if self.form_camera_btn and gui.pick_node(self.form_camera_btn, action.x, action.y) then
+				gui.hide_keyboard()
+				open_camera_viewer(self)
+				return true
+			end
+			for i, f in ipairs(self.form_fields) do
+				if f.type == "slider" then
+					-- Check if touch is on the slider track area
+					if gui.pick_node(f.box_node, action.x, action.y) then
+						gui.hide_keyboard()
+						self.form_active_field = i
+						self.form_dragging_slider = i
+						highlight_active_field(self)
+						handle_slider_drag(self, action)
+						return true
+					end
+				elseif gui.pick_node(f.box_node, action.x, action.y) then
+					if f.type == "file" then
+						open_file_picker(self)
+					else
+						self.form_active_field = i
+						highlight_active_field(self)
+						if f.type == "text" then
+							gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false)
+						elseif f.type == "select" then
+							gui.hide_keyboard()
+							self.form_gender_idx = (self.form_gender_idx % #f.options) + 1
+							self.form_data[f.key] = f.options[self.form_gender_idx]
+							gui.set_text(f.text_node, self.form_data[f.key])
+						end
+					end
+					return true
+				end
+			end
+			if gui.pick_node(self.form_submit_node, action.x, action.y) then
+				submit_form(self)
+				return true
+			end
+			if gui.pick_node(self.form_cancel_node, action.x, action.y) then
+				close_form(self)
+				return true
+			end
+		end
+
+		return true
+	end
+
+	-- ---- Selection mode input ----
+
 	if action_id == hash("back") and action.pressed then
 		self.active = false
 		hide_all(self)
 		msg.post(".", "release_input_focus")
 		if self.from_multiplayer then
-			-- Leave the match before going back to room screen
 			net.leave_room()
 			msg.post("/room_gui#gui", "show")
 		else
@@ -134,6 +1006,14 @@ function on_input(self, action_id, action)
 		return true
 	end
 	if action_id ~= hash("touch") or not action.pressed then
+		return true
+	end
+
+	-- "+" button opens in-app form
+	if gui.pick_node(gui.get_node("btn_create_form"), action.x, action.y) then
+		self.form_mode = true
+		hide_all(self)
+		create_form(self)
 		return true
 	end
 

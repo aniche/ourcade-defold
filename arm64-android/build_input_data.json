@@ -1,8 +1,25 @@
 {
+  "project_git" : {
+    "sha1" : "f3746738c0aadfa5f619af6229c5df035ab4ea86",
+    "branch" : "v0"
+  },
   "bob_arguments" : {
     "sha1" : "e43be333aa7a4fc319ab62adc8d405c8e98bf92f",
     "version" : "1.12.2",
     "timestamp" : "2026-03-02 09:22:01"
   },
-  "defold_sdk" : "e43be333aa7a4fc319ab62adc8d405c8e98bf92f"
+  "defold_sdk" : "e43be333aa7a4fc319ab62adc8d405c8e98bf92f",
+  "dependencies" : [ {
+    "link" : "https://github.com/defold/extension-webview/archive/master.zip",
+    "md5" : "2B655C4B3D29BA56C2716F7E88B0EB50"
+  }, {
+    "link" : "https://github.com/defold/extension-websocket/archive/refs/heads/master.zip",
+    "md5" : "4BC7943147301CA5693C03AAB5599D48"
+  }, {
+    "link" : "https://github.com/heroiclabs/nakama-defold/archive/refs/heads/master.zip",
+    "md5" : "48C3F7095D7B82F57EB5BF045E9DEA30"
+  }, {
+    "link" : "https://github.com/defold/extension-camera/archive/refs/tags/2.2.2.zip",
+    "md5" : "2A1857BCEE7FE19E051E1B42661566C1"
+  } ]
 }

@@ -1,7 +1,7 @@
 script: "/main/charselect.gui_script"
 fonts {
   name: "system_font"
-  font: "/builtins/fonts/default.font"
+  font: "/main/game_font.font"
 }
 textures {
   name: "game"
@@ -283,6 +283,67 @@ nodes {
   inherit_alpha: true
   alpha: 1.0
   size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 1060.0
+    y: 520.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 60.0
+    y: 60.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 0.3
+    y: 0.4
+    z: 0.8
+    w: 1.0
+  }
+  type: TYPE_BOX
+  texture: "game/white"
+  id: "btn_create_form"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
+  size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  size {
+    x: 60.0
+    y: 60.0
+    z: 0.0
+    w: 1.0
+  }
+  color {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+  type: TYPE_TEXT
+  text: "+"
+  font: "system_font"
+  id: "btn_create_form_label"
+  parent: "btn_create_form"
+  pivot: PIVOT_CENTER
+  xanchor: XANCHOR_NONE
+  yanchor: YANCHOR_NONE
+  adjust_mode: ADJUST_MODE_FIT
+  inherit_alpha: true
+  alpha: 1.0
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT

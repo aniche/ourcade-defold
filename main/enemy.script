@@ -38,6 +38,10 @@ local function play_anim(self, name)
 				self.attacking = false
 				play_anim(self, "idle")
 			end
+		elseif name == "fall" then
+			done_cb = function()
+				play_anim(self, "idle")
+			end
 		end
 		local props = nil
 		if name == "idle" then
@@ -65,6 +69,8 @@ function init(self)
 	local remote_atlas = _G._next_enemy_atlas
 
 	self.move_speed = MOVE_SPEED_MIN + math.random() * (MOVE_SPEED_MAX - MOVE_SPEED_MIN)
+	self.has_fall = _G._next_enemy_has_fall or false
+	_G._next_enemy_has_fall = nil
 	self.current_anim = ""
 
 	local h = (KNOWN_HEIGHTS[self.char_prefix]) or (_G._char_heights and _G._char_heights[self.char_prefix])
@@ -194,6 +200,11 @@ function on_message(self, message_id, message, sender)
 
 		go.set("#sprite", "tint", vmath.vector4(1, 0.5, 0.5, 1))
 		self.hit_flash_timer = HIT_FLASH_DURATION
+
+		if self.has_fall and self.hp > 0 then
+			self.current_anim = ""
+			play_anim(self, "fall")
+		end
 
 		if self.hp <= 0 then
 			self.hp = 0

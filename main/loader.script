@@ -106,15 +106,16 @@ local function create_character_atlas(self, char_name, img, anims, frame_size, f
 	end
 
 	-- Build geometries: one per frame in the grid
+	-- UV y=0 is bottom in OpenGL, so flip Y to match top-to-bottom composite rows
 	local geometries = {}
 	local cols = math.floor(tex_w / f)
 	local rows = math.floor(tex_h / f)
 	for row = 0, rows - 1 do
 		for col = 0, cols - 1 do
 			local x0 = col * f
-			local y0 = row * f
 			local x1 = x0 + f
-			local y1 = y0 + f
+			local y1 = tex_h - row * f
+			local y0 = y1 - f
 			table.insert(geometries, {
 				id = char_id .. "_frame_" .. (#geometries),
 				width = f,
@@ -129,22 +130,52 @@ local function create_character_atlas(self, char_name, img, anims, frame_size, f
 	end
 
 	-- Create animations (one row per animation from metadata)
+	-- Also create aliases so the game can always find idle/walk/punch/kick
+	local LOOP_ANIMS = { idle = true, walk = true, run = true }
+	local ALIAS_MAP = { run = "walk" }  -- "run" row also registers as "walk"
 	local animations = {}
+	local registered = {}
+	local total_frames = #geometries
 	for i, anim in ipairs(anims) do
-		if i <= rows then
-			table.insert(animations, {
+		if (i - 1) * cols + cols <= total_frames then
+			local anim_def = {
 				id = char_id .. "_" .. anim,
 				width = f,
 				height = f,
 				frame_start = (i - 1) * cols + 1,
 				frame_end = (i - 1) * cols + cols + 1,
-				playback = (anim == "idle" or anim == "walk")
+				playback = LOOP_ANIMS[anim]
 					and go.PLAYBACK_LOOP_FORWARD
 					or go.PLAYBACK_ONCE_FORWARD,
-				fps = anim == "idle" and 8 or (anim == "walk" and 10 or 12),
+				fps = anim == "idle" and 8 or (anim == "walk" or anim == "run") and 10 or 12,
 				flip_horizontal = false,
 				flip_vertical = true,
-			})
+			}
+			table.insert(animations, anim_def)
+			registered[anim] = true
+
+			-- Create alias (e.g. "run" -> also register as "walk")
+			local alias = ALIAS_MAP[anim]
+			if alias and not registered[alias] then
+				local alias_def = {}
+				for k, v in pairs(anim_def) do alias_def[k] = v end
+				alias_def.id = char_id .. "_" .. alias
+				table.insert(animations, alias_def)
+				registered[alias] = true
+			end
+		end
+	end
+
+	-- If no "idle" was created, alias it to "walk"
+	if not registered["idle"] and registered["walk"] then
+		for _, a in ipairs(animations) do
+			if a.id == char_id .. "_walk" then
+				local idle_def = {}
+				for k, v in pairs(a) do idle_def[k] = v end
+				idle_def.id = char_id .. "_idle"
+				table.insert(animations, idle_def)
+				break
+			end
 		end
 	end
 
@@ -156,7 +187,8 @@ local function create_character_atlas(self, char_name, img, anims, frame_size, f
 
 	if atlas_path then
 		print("Loader: character '" .. char_id .. "' ready!")
-		local load_msg = { char_id = char_id, atlas = atlas_path }
+		local has_fall = registered["fall"] or false
+		local load_msg = { char_id = char_id, atlas = atlas_path, has_fall = has_fall }
 		msg.post("/game", "new_character_loaded", load_msg)
 		msg.post("/charselect_gui#gui", "new_character_loaded", load_msg)
 	else
