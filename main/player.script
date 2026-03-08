@@ -284,6 +284,8 @@ function update(self, dt)
 				y = math.floor(pos.y),
 				anim = anim,
 				hflip = not self.facing_right,
+				hp = math.floor(self.hp),
+				alive = self.alive,
 			})
 		end
 	end
@@ -306,6 +308,18 @@ function on_message(self, message_id, message, sender)
 			update_hp_bar(self)
 			msg.post("/game", "player_died")
 			go.set("#sprite", "tint", vmath.vector4(0.3, 0.3, 0.3, 0.5))
+			-- Send final state so remote player shows death
+			if net.in_match then
+				local pos = go.get_position()
+				net.send(net.OP_MOVE, {
+					x = math.floor(pos.x),
+					y = math.floor(pos.y),
+					anim = "idle",
+					hflip = not self.facing_right,
+					hp = 0,
+					alive = false,
+				})
+			end
 		end
 
 	elseif message_id == hash("select_character") then

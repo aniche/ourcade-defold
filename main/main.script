@@ -44,7 +44,6 @@ local OBJECT_TYPES = {
 	{ img = "shopping-cart",  scale = 0.24, hw = 24, hh = 16, pushable = true,  ph = 486 },
 	{ img = "trash",          scale = 0.14, hw = 19, hh = 16, pushable = true,  ph = 310 },
 }
-local OBJECTS_PER_SCREEN = 2
 local OBJECT_SPACING = 600
 
 local function find_atlas_for_char(self, char_id)
@@ -250,102 +249,13 @@ local function handle_network_data(self, op_code, data, presence)
 	local sender_id = presence and presence.user_id or nil
 	if sender_id == net.user_id then return end  -- ignore own messages
 
-	if op_code == net.OP_MOVE then
-		-- Remote player moved
-		if sender_id and self.remote_players[sender_id] then
-			local rp = self.remote_players[sender_id]
-			pcall(msg.post, rp.id, "remote_update", {
-				x = data.x,
-				y = data.y,
-				anim = data.anim,
-				hflip = data.hflip,
-			})
-			-- Track remote player X for distance clamping
-			_G._remote_player_x = data.x
-		end
-
-	elseif op_code == net.OP_ATTACK then
-		-- Remote player attacked — only host resolves the attack
-		if net.is_host and data.x and data.y then
-			local attack_pos = vmath.vector3(data.x, data.y, 0)
-			resolve_attack(self, attack_pos, data.damage or 10, data.range or 120)
-		end
-
-	elseif op_code == net.OP_CHAR_SELECT then
-		if sender_id then
-			table.insert(self._net_actions, { type = "char_select", sender_id = sender_id, char_prefix = data.char_prefix or "billionaire" })
-		end
-
-	elseif op_code == net.OP_ENEMY_SPAWN then
-		if not net.is_host and data.idx then
-			-- Spawn at screen center-right; OP_ENEMY_STATE will correct position immediately
-			table.insert(self._net_actions, { type = "enemy_spawn", idx = data.idx, char_id = data.char_id, x = 900, y = data.y or 120, has_fall = data.has_fall or false })
-		end
-
-	elseif op_code == net.OP_ENEMY_STATE then
-		-- Client: queue enemy state update for processing in update()
-		if not net.is_host then
-			table.insert(self._net_actions, { type = "enemy_state", wd = data.wd, enemies = data.enemies })
-		end
-
-	elseif op_code == net.OP_ENEMY_DIED then
-		-- Client: remove enemy
-		if not net.is_host and data.idx then
-			local id = self.enemy_ids[data.idx]
-			if id then
-				local char_id = self.enemies[id]
-				pcall(go.delete, id)
-				self.enemies[id] = nil
-				self.enemy_ids[data.idx] = nil
-				self.enemy_idx_map[id] = nil
-				self.enemy_count = self.enemy_count - 1
-				self.score = self.score + 100
-				msg.post("/controls_gui#gui", "update_score", { score = self.score })
-				if _G._active_enemies then
-					for i, eid in ipairs(_G._active_enemies) do
-						if eid == id then table.remove(_G._active_enemies, i) break end
-					end
-				end
-			end
-		end
-
-	elseif op_code == net.OP_ENEMY_HIT then
-		-- Client: apply damage + flash enemy
-		if not net.is_host and data.idx then
-			local id = self.enemy_ids[data.idx]
-			if id then
-				pcall(msg.post, id, "take_damage", { damage = data.damage or 10 })
-			end
-		end
-
-	elseif op_code == net.OP_GAME_START then
-		-- Host said start — tell room screen to go to charselect
-		msg.post("/room_gui#gui", "net_start_game")
-
-	elseif op_code == net.OP_WORLD_STATE then
-		-- Client: sync background from host
-		if not net.is_host then
-			if data.bg then
-				self.bg_anim = data.bg
-				pcall(sprite.play_flipbook, "/bg1#sprite", data.bg)
-				pcall(sprite.play_flipbook, "/bg2#sprite", data.bg)
-			end
-		end
-
-	elseif op_code == net.OP_PLAYER_HIT then
-		-- Host reports enemy hit the host's player — don't damage guest's own player
-		-- (enemies on host only chase host's /player, not the guest)
-		-- Future: show damage flash on host's remote avatar on guest screen
-
-	elseif op_code == net.OP_PLAYER_DIED then
-		-- Remote player died — grey out their character
-		if sender_id and self.remote_players[sender_id] then
-			local rp = self.remote_players[sender_id]
-			pcall(function()
-				go.set(msg.url(nil, rp.id, "sprite"), "tint", vmath.vector4(0.3, 0.3, 0.3, 0.5))
-			end)
-		end
-	end
+	-- Queue ALL actions for processing in update() — msg.post/go.* fail from Nakama callbacks
+	table.insert(self._net_actions, {
+		type = "net_msg",
+		op = op_code,
+		data = data,
+		sender_id = sender_id,
+	})
 end
 
 local function handle_presence(self, joins, leaves)
@@ -449,64 +359,134 @@ local function process_net_actions(self)
 	local actions = self._net_actions
 	self._net_actions = {}
 	for _, action in ipairs(actions) do
-		if action.type == "enemy_spawn" then
-			if not self.enemy_ids[action.idx] then
-				_G._next_enemy_char_id = action.char_id
-				_G._next_enemy_atlas = find_atlas_for_char(self, action.char_id)
-				_G._next_enemy_has_fall = action.has_fall or false
+		local op = action.op
+		local data = action.data
+		local sender_id = action.sender_id
+
+		if op == net.OP_MOVE then
+			if sender_id and self.remote_players[sender_id] then
+				local rp = self.remote_players[sender_id]
+				msg.post(rp.id, "remote_update", {
+					x = data.x,
+					y = data.y,
+					anim = data.anim,
+					hflip = data.hflip,
+					hp = data.hp,
+					alive = data.alive,
+				})
+				_G._remote_player_x = data.x
+			end
+
+		elseif op == net.OP_ATTACK then
+			if net.is_host and data.x and data.y then
+				local attack_pos = vmath.vector3(data.x, data.y, 0)
+				resolve_attack(self, attack_pos, data.damage or 10, data.range or 120, data.type)
+			end
+
+		elseif op == net.OP_CHAR_SELECT then
+			if sender_id then
+				local char_prefix = data.char_prefix or "billionaire"
+				if self.remote_players[sender_id] then
+					msg.post(self.remote_players[sender_id].id, "set_character", {
+						char_prefix = char_prefix,
+						atlas = find_atlas_for_char(self, char_prefix),
+					})
+					self.remote_players[sender_id].char_prefix = char_prefix
+				else
+					_G._next_remote_char = char_prefix
+					_G._next_remote_atlas = find_atlas_for_char(self, char_prefix)
+					local spawn_pos = vmath.vector3(200, 120, 0)
+					local id = factory.create("#remote_player_factory", spawn_pos)
+					if id then
+						self.remote_players[sender_id] = {
+							id = id,
+							char_prefix = char_prefix,
+						}
+					end
+				end
+			end
+
+		elseif op == net.OP_ENEMY_SPAWN then
+			if not net.is_host and data.idx and not self.enemy_ids[data.idx] then
+				_G._next_enemy_char_id = data.char_id
+				_G._next_enemy_atlas = find_atlas_for_char(self, data.char_id)
+				_G._next_enemy_has_fall = data.has_fall or false
 				_G._next_enemy_puppet = true
-				local pos = vmath.vector3(action.x, action.y, 0)
+				local pos = vmath.vector3(900, data.y or 120, 0)
 				local id = factory.create("#enemy_factory", pos)
 				if id then
-					self.enemies[id] = action.char_id
-					self.enemy_ids[action.idx] = id
-					self.enemy_idx_map[id] = action.idx
+					self.enemies[id] = data.char_id
+					self.enemy_ids[data.idx] = id
+					self.enemy_idx_map[id] = data.idx
 					self.enemy_count = self.enemy_count + 1
 					_G._active_enemies = _G._active_enemies or {}
 					table.insert(_G._active_enemies, id)
 				end
 			end
-		elseif action.type == "enemy_state" then
-			-- Sync scroll to host's world_distance
-			if action.wd then
-				local scroll_delta = action.wd - self.world_distance
-				if math.abs(scroll_delta) > 0.5 then
-					apply_world_scroll(self, scroll_delta)
+
+		elseif op == net.OP_ENEMY_STATE then
+			if not net.is_host then
+				if data.wd then
+					local scroll_delta = data.wd - self.world_distance
+					if math.abs(scroll_delta) > 0.5 then
+						apply_world_scroll(self, scroll_delta)
+					end
 				end
-			end
-			-- Update enemy positions, animations, facing
-			if action.enemies then
-				for _, e in ipairs(action.enemies) do
-					local id = self.enemy_ids[e.idx]
-					if id then
-						local screen_x = e.x - self.world_distance
-						go.set_position(vmath.vector3(screen_x, e.y, 0), id)
-						if e.a or e.h ~= nil then
-							msg.post(id, "puppet_update", { anim = e.a, hflip = e.h })
+				if data.enemies then
+					for _, e in ipairs(data.enemies) do
+						local id = self.enemy_ids[e.idx]
+						if id then
+							local screen_x = e.x - self.world_distance
+							go.set_position(vmath.vector3(screen_x, e.y, 0), id)
+							if e.a or e.h ~= nil then
+								msg.post(id, "puppet_update", { anim = e.a, hflip = e.h })
+							end
 						end
 					end
 				end
 			end
-		elseif action.type == "char_select" then
-			local sender_id = action.sender_id
-			local char_prefix = action.char_prefix
-			if self.remote_players[sender_id] then
-				pcall(msg.post, self.remote_players[sender_id].id, "set_character", {
-					char_prefix = char_prefix,
-					atlas = find_atlas_for_char(self, char_prefix),
-				})
-				self.remote_players[sender_id].char_prefix = char_prefix
-			else
-				_G._next_remote_char = char_prefix
-				_G._next_remote_atlas = find_atlas_for_char(self, char_prefix)
-				local spawn_pos = vmath.vector3(200, 120, 0)
-				local id = factory.create("#remote_player_factory", spawn_pos)
+
+		elseif op == net.OP_ENEMY_DIED then
+			if not net.is_host and data.idx then
+				local id = self.enemy_ids[data.idx]
 				if id then
-					self.remote_players[sender_id] = {
-						id = id,
-						char_prefix = char_prefix,
-					}
+					go.delete(id)
+					self.enemies[id] = nil
+					self.enemy_ids[data.idx] = nil
+					self.enemy_idx_map[id] = nil
+					self.enemy_count = self.enemy_count - 1
+					self.score = self.score + 100
+					msg.post("/controls_gui#gui", "update_score", { score = self.score })
+					if _G._active_enemies then
+						for i, eid in ipairs(_G._active_enemies) do
+							if eid == id then table.remove(_G._active_enemies, i) break end
+						end
+					end
 				end
+			end
+
+		elseif op == net.OP_ENEMY_HIT then
+			if not net.is_host and data.idx then
+				local id = self.enemy_ids[data.idx]
+				if id then
+					msg.post(id, "take_damage", { damage = data.damage or 10 })
+				end
+			end
+
+		elseif op == net.OP_GAME_START then
+			msg.post("/room_gui#gui", "net_start_game")
+
+		elseif op == net.OP_WORLD_STATE then
+			if not net.is_host and data.bg then
+				self.bg_anim = data.bg
+				sprite.play_flipbook("/bg1#sprite", data.bg)
+				sprite.play_flipbook("/bg2#sprite", data.bg)
+			end
+
+		elseif op == net.OP_PLAYER_DIED then
+			if sender_id and self.remote_players[sender_id] then
+				local rp = self.remote_players[sender_id]
+				go.set(msg.url(nil, rp.id, "sprite"), "tint", vmath.vector4(0.3, 0.3, 0.3, 0.5))
 			end
 		end
 	end
@@ -627,6 +607,7 @@ function on_message(self, message_id, message, sender)
 				y = message.pos.y,
 				damage = message.damage,
 				range = message.range,
+				type = message.type,
 			})
 		else
 			-- Host or single player: resolve locally

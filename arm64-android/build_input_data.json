@@ -1,6 +1,7 @@
 {
   "project_git" : {
-    "sha1" : "5657cd8f301ffcc8f7ce4bbae19491bcb2e632d6",
+    "sha1" : "095bff313651084698aba710ebd4086799553440",
+    "origin" : "git@github.com:aniche/ourcade-defold.git",
     "branch" : "v0"
   },
   "bob_arguments" : {

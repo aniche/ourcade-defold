@@ -13,6 +13,15 @@ local NAKAMA_CONFIG = {
 function init(self)
 	msg.post(".", "acquire_input_focus")
 	self.active = true
+	self.loading = false
+	self.loading_dot_timer = 0
+
+	-- Loading indicator text
+	self.loading_node = gui.new_text_node(vmath.vector3(568, 50, 0), "Loading characters...")
+	gui.set_font(self.loading_node, "system_font")
+	gui.set_color(self.loading_node, vmath.vector4(0.8, 0.8, 0.3, 1))
+	gui.set_scale(self.loading_node, vmath.vector3(0.6, 0.6, 1))
+	gui.set_enabled(self.loading_node, false)
 end
 
 function final(self)
@@ -21,6 +30,11 @@ end
 
 function update(self, dt)
 	net.tick()
+	if self.loading and self.loading_node then
+		self.loading_dot_timer = self.loading_dot_timer + dt
+		local dots = string.rep(".", math.floor(self.loading_dot_timer * 2) % 4)
+		gui.set_text(self.loading_node, "Loading characters" .. dots)
+	end
 end
 
 local function show_menu(self)
@@ -28,6 +42,9 @@ local function show_menu(self)
 	gui.set_enabled(gui.get_node("bg"), true)
 	gui.set_enabled(gui.get_node("btn_singleplayer"), true)
 	gui.set_enabled(gui.get_node("btn_multiplayer"), true)
+	if self.loading and self.loading_node then
+		gui.set_enabled(self.loading_node, true)
+	end
 	msg.post(".", "acquire_input_focus")
 end
 
@@ -36,12 +53,26 @@ local function hide_menu(self)
 	gui.set_enabled(gui.get_node("bg"), false)
 	gui.set_enabled(gui.get_node("btn_singleplayer"), false)
 	gui.set_enabled(gui.get_node("btn_multiplayer"), false)
+	if self.loading_node then
+		gui.set_enabled(self.loading_node, false)
+	end
 	msg.post(".", "release_input_focus")
 end
 
 function on_message(self, message_id, message, sender)
 	if message_id == hash("show") then
 		show_menu(self)
+	elseif message_id == hash("loading_started") then
+		self.loading = true
+		self.loading_dot_timer = 0
+		if self.active and self.loading_node then
+			gui.set_enabled(self.loading_node, true)
+		end
+	elseif message_id == hash("loading_complete") then
+		self.loading = false
+		if self.loading_node then
+			gui.set_enabled(self.loading_node, false)
+		end
 	end
 end
 

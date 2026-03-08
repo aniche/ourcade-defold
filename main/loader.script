@@ -192,8 +192,19 @@ local function create_character_atlas(self, char_name, img, anims, frame_size, f
 		local load_msg = { char_id = char_id, atlas = atlas_path, has_fall = has_fall, has_jump = has_jump }
 		msg.post("/game", "new_character_loaded", load_msg)
 		msg.post("/charselect_gui#gui", "new_character_loaded", load_msg)
+		-- Track completion
+		self.pending_count = (self.pending_count or 0) - 1
+		if self.pending_count <= 0 then
+			msg.post("/charselect_gui#gui", "loading_complete")
+			msg.post("/mainmenu_gui#gui", "loading_complete")
+		end
 	else
 		print("Loader: failed to create atlas for " .. char_id)
+		self.pending_count = (self.pending_count or 0) - 1
+		if self.pending_count <= 0 then
+			msg.post("/charselect_gui#gui", "loading_complete")
+			msg.post("/mainmenu_gui#gui", "loading_complete")
+		end
 	end
 end
 
@@ -319,6 +330,23 @@ local function on_listing(self, body)
 		end
 	end
 
+	local new_count = 0
+	for char_name, _ in pairs(chars) do
+		if not self.loaded_chars[char_name] then
+			new_count = new_count + 1
+		end
+	end
+
+	if new_count == 0 then
+		msg.post("/charselect_gui#gui", "loading_complete")
+		msg.post("/mainmenu_gui#gui", "loading_complete")
+		return
+	end
+
+	self.pending_count = new_count
+	msg.post("/charselect_gui#gui", "loading_started", { count = new_count })
+	msg.post("/mainmenu_gui#gui", "loading_started", { count = new_count })
+
 	for char_name, _ in pairs(chars) do
 		if not self.loaded_chars[char_name] then
 			self.loaded_chars[char_name] = true
@@ -334,12 +362,17 @@ local function fetch_listing(self)
 			on_listing(self, response.response)
 		else
 			print("Loader: failed to fetch listing, status " .. tostring(response.status))
+			msg.post("/charselect_gui#gui", "loading_complete")
+			msg.post("/mainmenu_gui#gui", "loading_complete")
 		end
 	end, {["Cache-Control"] = "no-cache, no-store", ["Pragma"] = "no-cache"})
 end
 
 function init(self)
-	self.loaded_chars = {}
+	-- Use global table to persist across refreshes (avoid recreating atlases)
+	_G._loaded_remote_chars = _G._loaded_remote_chars or {}
+	self.loaded_chars = _G._loaded_remote_chars
+	self.pending_count = 0
 	fetch_listing(self)
 end
 

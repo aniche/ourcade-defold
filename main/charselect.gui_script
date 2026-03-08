@@ -26,7 +26,7 @@ local DYN_COLORS = {
 	vmath.vector4(0.3, 0.8, 0.8, 1),
 }
 
-local CREATE_API_URL = "http://192.168.5.102:8000/sprites/characters/create-and-publish"
+local CREATE_API_URL = "http://35.222.6.20:8000/sprites/characters/create-and-publish"
 
 local IS_HTML5 = (html5 ~= nil)
 local IS_MOBILE = (sys.get_sys_info().system_name == "Android" or sys.get_sys_info().system_name == "iPhone OS")
@@ -90,6 +90,9 @@ local function hide_all(self)
 		gui.set_enabled(entry.box_node, false)
 		gui.set_enabled(entry.text_node, false)
 	end
+	if self.loading_node then
+		gui.set_enabled(self.loading_node, false)
+	end
 end
 
 local function show_select(self)
@@ -101,6 +104,9 @@ local function show_select(self)
 	for _, entry in ipairs(self.dynamic_chars) do
 		gui.set_enabled(entry.box_node, true)
 		gui.set_enabled(entry.text_node, true)
+	end
+	if self.loading and self.loading_node then
+		gui.set_enabled(self.loading_node, true)
 	end
 end
 
@@ -749,6 +755,15 @@ function init(self)
 	self.form_submitting = false
 	self.dynamic_chars = {}
 	self.dynamic_nodes = {}
+	self.loading = false
+	self.loading_dot_timer = 0
+
+	-- Loading indicator (dynamic text node, starts hidden)
+	self.loading_node = gui.new_text_node(vmath.vector3(568, DYN_Y, 0), "Loading characters...")
+	gui.set_font(self.loading_node, "system_font")
+	gui.set_color(self.loading_node, vmath.vector4(0.8, 0.8, 0.3, 1))
+	gui.set_scale(self.loading_node, vmath.vector3(0.6, 0.6, 1))
+	gui.set_enabled(self.loading_node, false)
 
 	-- Start hidden
 	gui.set_enabled(gui.get_node("bg"), false)
@@ -767,6 +782,13 @@ function final(self)
 end
 
 function update(self, dt)
+	-- Animate loading dots
+	if self.loading and self.loading_node then
+		self.loading_dot_timer = self.loading_dot_timer + dt
+		local dots = string.rep(".", math.floor(self.loading_dot_timer * 2) % 4)
+		gui.set_text(self.loading_node, "Loading characters" .. dots)
+	end
+
 	if IS_HTML5 and self.form_mode and self.form_waiting_for_file then
 		poll_file_picker_html5(self)
 	end
@@ -790,6 +812,17 @@ function on_message(self, message_id, message, sender)
 		msg.post(".", "acquire_input_focus")
 
 		msg.post("/loader#script", "refresh")
+
+	elseif message_id == hash("loading_started") then
+		self.loading = true
+		self.loading_dot_timer = 0
+		if self.active and not self.form_mode then
+			gui.set_enabled(self.loading_node, true)
+		end
+
+	elseif message_id == hash("loading_complete") then
+		self.loading = false
+		gui.set_enabled(self.loading_node, false)
 
 	elseif message_id == hash("new_character_loaded") then
 		local char_id = message.char_id

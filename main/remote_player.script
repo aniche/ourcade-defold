@@ -4,6 +4,9 @@ local MAX_Y = 210
 local MIN_Y = 50
 local BASE_SCALE = 0.4032
 local REF_HEIGHT = 170
+local MAX_HP = 500
+local HP_BAR_WIDTH = 300
+local HIT_FLASH_DURATION = 0.15
 
 local KNOWN_HEIGHTS = {
 	david_bowie = 170,
@@ -18,10 +21,20 @@ local function get_scale_for_char(char_id)
 	return BASE_SCALE
 end
 
+local function update_hp_bar(self)
+	local pct = math.max(0, self.hp / MAX_HP)
+	local bar_w = HP_BAR_WIDTH * pct
+	go.set("#hp_bar", "size", vmath.vector3(bar_w, 20, 0))
+end
+
 function init(self)
 	self.char_prefix = _G._next_remote_char or "billionaire"
 	local remote_atlas = _G._next_remote_atlas
 
+	self.hp = MAX_HP
+	self.alive = true
+	self.prev_hp = MAX_HP
+	self.hit_flash_timer = 0
 	self.current_anim = ""
 
 	local s = get_scale_for_char(self.char_prefix)
@@ -44,6 +57,13 @@ function init(self)
 end
 
 function update(self, dt)
+	-- Hit flash timer
+	if self.hit_flash_timer > 0 then
+		self.hit_flash_timer = self.hit_flash_timer - dt
+		if self.hit_flash_timer <= 0 and self.alive then
+			go.set("#sprite", "tint", vmath.vector4(1, 1, 1, 1))
+		end
+	end
 	-- Depth sort: same as player/enemy
 	local pos = go.get_position()
 	pos.z = (MAX_Y - pos.y) / (MAX_Y - MIN_Y)
@@ -78,6 +98,24 @@ function on_message(self, message_id, message, sender)
 		-- Update flip
 		if message.hflip ~= nil then
 			sprite.set_hflip("#sprite", message.hflip)
+		end
+
+		-- Update HP
+		if message.hp then
+			self.hp = message.hp
+			update_hp_bar(self)
+			-- Flash red when taking damage
+			if self.hp < self.prev_hp then
+				go.set("#sprite", "tint", vmath.vector4(1, 0.3, 0.3, 1))
+				self.hit_flash_timer = HIT_FLASH_DURATION
+			end
+			self.prev_hp = self.hp
+		end
+
+		-- Handle death
+		if message.alive == false and self.alive then
+			self.alive = false
+			go.set("#sprite", "tint", vmath.vector4(0.3, 0.3, 0.3, 0.5))
 		end
 
 	elseif message_id == hash("set_character") then
