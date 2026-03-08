@@ -8,6 +8,7 @@ local net = require "main.net"
 local BG_SCALE = 0.417
 local BG_WIDTH = 2752 * BG_SCALE
 local BG_PARALLAX = 0.5
+local BG_OPTIONS = { "telaviv", "tokyo", "thai" }
 
 local PLAY_AREA_MIN_Y = 60
 local PLAY_AREA_MAX_Y = 200
@@ -25,18 +26,54 @@ local ENEMY_SPAWN_X = 1200
 local SYNC_INTERVAL = 0.05  -- 20 times per second for enemy state
 
 local LOCAL_CHARACTERS = {
-	"avshalom", "billionaire", "david_bowie",
-	"nicki_minaj", "ninja", "trump", "uri",
+	"billionaire", "david_bowie",
+	"nicki_minaj", "trump", "uri",
 }
 
 local FEMALE_CHARS = {
 	nicki_minaj = true,
 }
 
+-- Street objects (image name, visual scale, collision half-width, collision half-height)
+local OBJECT_TYPES = {
+	{ img = "garbage-can",    scale = 0.20, hw = 19, hh = 16, pushable = true,  ph = 403 },
+	{ img = "hotdog-stand",   scale = 0.29, hw = 32, hh = 19,                   ph = 669 },
+	{ img = "motorbike",      scale = 0.26, hw = 40, hh = 19,                   ph = 622 },
+	{ img = "parking-meter",  scale = 0.25, hw = 13, hh = 16,                   ph = 432 },
+	{ img = "pole",           scale = 0.25, hw = 13, hh = 16,                   ph = 295 },
+	{ img = "shopping-cart",  scale = 0.24, hw = 24, hh = 16, pushable = true,  ph = 486 },
+	{ img = "trash",          scale = 0.14, hw = 19, hh = 16, pushable = true,  ph = 310 },
+}
+local OBJECTS_PER_SCREEN = 2
+local OBJECT_SPACING = 600
+
+local function find_atlas_for_char(self, char_id)
+	for _, entry in ipairs(self.spawn_pool) do
+		if entry.char_id == char_id and entry.atlas then
+			return entry.atlas
+		end
+	end
+	return nil
+end
+
+local function get_player_char_ids(self)
+	local ids = {}
+	if self.player_char_id then
+		ids[self.player_char_id] = true
+	end
+	for _, rp in pairs(self.remote_players) do
+		if rp.char_prefix then
+			ids[rp.char_prefix] = true
+		end
+	end
+	return ids
+end
+
 local function get_available_chars(self)
+	local player_ids = get_player_char_ids(self)
 	local available = {}
 	for _, entry in ipairs(self.spawn_pool) do
-		if entry.char_id ~= self.player_char_id and not self.active_char_ids[entry.char_id] then
+		if not player_ids[entry.char_id] and not self.active_char_ids[entry.char_id] then
 			table.insert(available, entry)
 		end
 	end
@@ -70,7 +107,7 @@ local function spawn_enemy(self, spawn_index, spawn_total)
 	self.enemy_idx_counter = self.enemy_idx_counter + 1
 	local enemy_idx = self.enemy_idx_counter
 
-	local id = factory.create("#enemy_factory", pos)
+	local id = factory.create("/game#enemy_factory", pos)
 	if id then
 		self.enemies[id] = entry.char_id
 		self.enemy_ids[enemy_idx] = id
@@ -80,13 +117,14 @@ local function spawn_enemy(self, spawn_index, spawn_total)
 		_G._active_enemies = _G._active_enemies or {}
 		table.insert(_G._active_enemies, id)
 
-		-- Broadcast spawn to other players
+		-- Broadcast spawn to other players (use world coords)
 		if net.in_match then
 			net.send(net.OP_ENEMY_SPAWN, {
 				idx = enemy_idx,
 				char_id = entry.char_id,
-				x = pos.x,
+				x = pos.x + self.world_distance,
 				y = pos.y,
+				has_fall = entry.has_fall or false,
 			})
 		end
 	end
@@ -127,19 +165,29 @@ end
 
 local function broadcast_enemy_state(self)
 	local enemies_data = {}
+	local anim_state = _G._enemy_anim_state or {}
+	local hflip_state = _G._enemy_hflip_state or {}
 	for id, char_id in pairs(self.enemies) do
 		local ok, pos = pcall(go.get_position, id)
 		if ok then
 			local idx = self.enemy_idx_map[id]
-			table.insert(enemies_data, {
+			local world_x = pos.x + self.world_distance
+			local entry = {
 				idx = idx,
-				x = math.floor(pos.x),
+				x = math.floor(world_x),
 				y = math.floor(pos.y),
-			})
+			}
+			if anim_state[id] then
+				entry.a = anim_state[id]
+			end
+			if hflip_state[id] ~= nil then
+				entry.h = hflip_state[id]
+			end
+			table.insert(enemies_data, entry)
 		end
 	end
 	if #enemies_data > 0 then
-		net.send(net.OP_ENEMY_STATE, { enemies = enemies_data })
+		net.send(net.OP_ENEMY_STATE, { enemies = enemies_data, wd = math.floor(self.world_distance) })
 	end
 end
 
@@ -168,6 +216,36 @@ local function resolve_attack(self, attack_pos, damage, attack_range, attack_typ
 	end
 end
 
+local function apply_world_scroll(self, delta_x)
+	scroll_backgrounds(self, delta_x)
+	self.world_distance = math.max(0, math.min(self.world_distance + delta_x, STREET_LENGTH))
+	local world_shift = -delta_x
+	if world_shift ~= 0 then
+		for id, _ in pairs(self.enemies) do
+			local ok, epos = pcall(go.get_position, id)
+			if ok then
+				epos.x = epos.x + world_shift
+				go.set_position(epos, id)
+			end
+		end
+		for _, rp in pairs(self.remote_players) do
+			local ok, rpos = pcall(go.get_position, rp.id)
+			if ok then
+				rpos.x = rpos.x + world_shift
+				go.set_position(rpos, rp.id)
+			end
+		end
+		local obj_shift = -delta_x * BG_PARALLAX
+		for _, obj_id in ipairs(self.street_objects) do
+			local ok, opos = pcall(go.get_position, obj_id)
+			if ok then
+				opos.x = opos.x + obj_shift
+				go.set_position(opos, obj_id)
+			end
+		end
+	end
+end
+
 local function handle_network_data(self, op_code, data, presence)
 	local sender_id = presence and presence.user_id or nil
 	if sender_id == net.user_id then return end  -- ignore own messages
@@ -182,6 +260,8 @@ local function handle_network_data(self, op_code, data, presence)
 				anim = data.anim,
 				hflip = data.hflip,
 			})
+			-- Track remote player X for distance clamping
+			_G._remote_player_x = data.x
 		end
 
 	elseif op_code == net.OP_ATTACK then
@@ -192,61 +272,20 @@ local function handle_network_data(self, op_code, data, presence)
 		end
 
 	elseif op_code == net.OP_CHAR_SELECT then
-		-- Remote player selected a character — create their remote player instance
 		if sender_id then
-			-- If they already have a remote player, update it instead of creating a new one
-			if self.remote_players[sender_id] then
-				pcall(msg.post, self.remote_players[sender_id].id, "set_character", {
-					char_prefix = data.char_prefix or "ninja",
-				})
-				self.remote_players[sender_id].char_prefix = data.char_prefix or "ninja"
-			else
-				local char_prefix = data.char_prefix or "ninja"
-				_G._next_remote_char = char_prefix
-				_G._next_remote_atlas = nil
-
-				local spawn_pos = vmath.vector3(200, 120, 0)
-				local id = factory.create("#remote_player_factory", spawn_pos)
-				if id then
-					self.remote_players[sender_id] = {
-						id = id,
-						char_prefix = char_prefix,
-					}
-				end
-			end
+			table.insert(self._net_actions, { type = "char_select", sender_id = sender_id, char_prefix = data.char_prefix or "billionaire" })
 		end
 
 	elseif op_code == net.OP_ENEMY_SPAWN then
-		-- Client: create an enemy from host
 		if not net.is_host and data.idx then
-			-- Don't create if we already have this enemy
-			if self.enemy_ids[data.idx] then return end
-
-			_G._next_enemy_char_id = data.char_id
-			_G._next_enemy_atlas = nil
-			_G._next_enemy_puppet = true
-
-			local pos = vmath.vector3(data.x or ENEMY_SPAWN_X, data.y or 120, 0)
-			local id = factory.create("#enemy_factory", pos)
-			if id then
-				self.enemies[id] = data.char_id
-				self.enemy_ids[data.idx] = id
-				self.enemy_idx_map[id] = data.idx
-				self.enemy_count = self.enemy_count + 1
-				_G._active_enemies = _G._active_enemies or {}
-				table.insert(_G._active_enemies, id)
-			end
+			-- Spawn at screen center-right; OP_ENEMY_STATE will correct position immediately
+			table.insert(self._net_actions, { type = "enemy_spawn", idx = data.idx, char_id = data.char_id, x = 900, y = data.y or 120, has_fall = data.has_fall or false })
 		end
 
 	elseif op_code == net.OP_ENEMY_STATE then
-		-- Client: update enemy positions from host
-		if not net.is_host and data.enemies then
-			for _, e in ipairs(data.enemies) do
-				local id = self.enemy_ids[e.idx]
-				if id then
-					pcall(go.set_position, vmath.vector3(e.x, e.y, 0), id)
-				end
-			end
+		-- Client: queue enemy state update for processing in update()
+		if not net.is_host then
+			table.insert(self._net_actions, { type = "enemy_state", wd = data.wd, enemies = data.enemies })
 		end
 
 	elseif op_code == net.OP_ENEMY_DIED then
@@ -282,6 +321,21 @@ local function handle_network_data(self, op_code, data, presence)
 	elseif op_code == net.OP_GAME_START then
 		-- Host said start — tell room screen to go to charselect
 		msg.post("/room_gui#gui", "net_start_game")
+
+	elseif op_code == net.OP_WORLD_STATE then
+		-- Client: sync background from host
+		if not net.is_host then
+			if data.bg then
+				self.bg_anim = data.bg
+				pcall(sprite.play_flipbook, "/bg1#sprite", data.bg)
+				pcall(sprite.play_flipbook, "/bg2#sprite", data.bg)
+			end
+		end
+
+	elseif op_code == net.OP_PLAYER_HIT then
+		-- Host reports enemy hit the host's player — don't damage guest's own player
+		-- (enemies on host only chase host's /player, not the guest)
+		-- Future: show damage flash on host's remote avatar on guest screen
 
 	elseif op_code == net.OP_PLAYER_DIED then
 		-- Remote player died — grey out their character
@@ -342,6 +396,7 @@ function init(self)
 	-- Multiplayer
 	self.remote_players = {}  -- user_id -> { id, char_prefix }
 	self.sync_timer = 0
+	self._net_actions = {}  -- queued network actions to process in update
 
 	-- Register network handlers
 	net.on_data(function(op_code, data, presence)
@@ -352,13 +407,114 @@ function init(self)
 		handle_presence(self, joins, leaves)
 	end)
 
+	-- Pick random background
+	self.bg_anim = BG_OPTIONS[math.random(1, #BG_OPTIONS)]
+	sprite.play_flipbook("/bg1#sprite", self.bg_anim)
+	sprite.play_flipbook("/bg2#sprite", self.bg_anim)
+
 	-- Position backgrounds
 	local half_w = BG_WIDTH / 2
 	go.set_position(vmath.vector3(half_w, 320, -0.5), "/bg1")
 	go.set_position(vmath.vector3(half_w + BG_WIDTH, 320, -0.5), "/bg2")
+
+	-- Spawn street objects along the level
+	self.street_objects = {}
+	_G._street_objects = {}
+	local num_objects = math.floor(STREET_LENGTH / OBJECT_SPACING)
+	for i = 1, num_objects do
+		local obj_type = OBJECT_TYPES[math.random(1, #OBJECT_TYPES)]
+		local world_x = OBJECT_SPACING * i + math.random(-100, 100)
+		local obj_y = PLAY_AREA_MIN_Y + math.random() * (PLAY_AREA_MAX_Y - PLAY_AREA_MIN_Y)
+		local screen_x = 1136 + world_x  -- start off-screen right
+		local z = (PLAY_AREA_MAX_Y - obj_y) / (PLAY_AREA_MAX_Y - PLAY_AREA_MIN_Y)
+		local pos = vmath.vector3(screen_x, obj_y, z)
+		local id = factory.create("#object_factory", pos)
+		if id then
+			sprite.play_flipbook(msg.url(nil, id, "sprite"), obj_type.img)
+			local s = obj_type.scale
+			go.set_scale(vmath.vector3(s, s, 1), id)
+			table.insert(self.street_objects, id)
+			table.insert(_G._street_objects, {
+				id = id,
+				hw = obj_type.hw,
+				hh = obj_type.hh,
+				pushable = obj_type.pushable or false,
+			})
+		end
+	end
+end
+
+local function process_net_actions(self)
+	if #self._net_actions == 0 then return end
+	local actions = self._net_actions
+	self._net_actions = {}
+	for _, action in ipairs(actions) do
+		if action.type == "enemy_spawn" then
+			if not self.enemy_ids[action.idx] then
+				_G._next_enemy_char_id = action.char_id
+				_G._next_enemy_atlas = find_atlas_for_char(self, action.char_id)
+				_G._next_enemy_has_fall = action.has_fall or false
+				_G._next_enemy_puppet = true
+				local pos = vmath.vector3(action.x, action.y, 0)
+				local id = factory.create("#enemy_factory", pos)
+				if id then
+					self.enemies[id] = action.char_id
+					self.enemy_ids[action.idx] = id
+					self.enemy_idx_map[id] = action.idx
+					self.enemy_count = self.enemy_count + 1
+					_G._active_enemies = _G._active_enemies or {}
+					table.insert(_G._active_enemies, id)
+				end
+			end
+		elseif action.type == "enemy_state" then
+			-- Sync scroll to host's world_distance
+			if action.wd then
+				local scroll_delta = action.wd - self.world_distance
+				if math.abs(scroll_delta) > 0.5 then
+					apply_world_scroll(self, scroll_delta)
+				end
+			end
+			-- Update enemy positions, animations, facing
+			if action.enemies then
+				for _, e in ipairs(action.enemies) do
+					local id = self.enemy_ids[e.idx]
+					if id then
+						local screen_x = e.x - self.world_distance
+						go.set_position(vmath.vector3(screen_x, e.y, 0), id)
+						if e.a or e.h ~= nil then
+							msg.post(id, "puppet_update", { anim = e.a, hflip = e.h })
+						end
+					end
+				end
+			end
+		elseif action.type == "char_select" then
+			local sender_id = action.sender_id
+			local char_prefix = action.char_prefix
+			if self.remote_players[sender_id] then
+				pcall(msg.post, self.remote_players[sender_id].id, "set_character", {
+					char_prefix = char_prefix,
+					atlas = find_atlas_for_char(self, char_prefix),
+				})
+				self.remote_players[sender_id].char_prefix = char_prefix
+			else
+				_G._next_remote_char = char_prefix
+				_G._next_remote_atlas = find_atlas_for_char(self, char_prefix)
+				local spawn_pos = vmath.vector3(200, 120, 0)
+				local id = factory.create("#remote_player_factory", spawn_pos)
+				if id then
+					self.remote_players[sender_id] = {
+						id = id,
+						char_prefix = char_prefix,
+					}
+				end
+			end
+		end
+	end
 end
 
 function update(self, dt)
+	net.tick()
+	process_net_actions(self)
 	if self.game_over or not self.started then return end
 
 	-- Only host spawns enemies (or single player)
@@ -368,12 +524,22 @@ function update(self, dt)
 			self.next_encounter_at = self.next_encounter_at + ENCOUNTER_DISTANCE
 		end
 
-		-- Broadcast enemy positions periodically
+		-- Broadcast enemy positions and world state periodically
 		if net.in_match then
 			self.sync_timer = self.sync_timer - dt
 			if self.sync_timer <= 0 then
 				broadcast_enemy_state(self)
 				self.sync_timer = SYNC_INTERVAL
+			end
+			-- Broadcast world state less frequently (every 1s)
+			self.world_sync_timer = (self.world_sync_timer or 0) - dt
+			if self.world_sync_timer <= 0 then
+				self.world_sync_timer = 1.0
+				net.send(net.OP_WORLD_STATE, {
+					bg = self.bg_anim,
+					world_distance = self.world_distance,
+					next_encounter_at = self.next_encounter_at,
+				})
 			end
 		end
 	end
@@ -384,18 +550,29 @@ function on_message(self, message_id, message, sender)
 		self.started = true
 		self.next_encounter_at = 200
 		msg.post("/controls_gui#gui", "show")
+		-- Host: broadcast world state (background, etc.) to clients
+		if net.in_match and net.is_host then
+			net.send(net.OP_WORLD_STATE, {
+				bg = self.bg_anim,
+				world_distance = self.world_distance,
+				next_encounter_at = self.next_encounter_at,
+			})
+		end
 
 	elseif message_id == hash("player_char_selected") then
 		self.player_char_id = message.char_id
 
 	elseif message_id == hash("player_moved") then
-		if message.delta_x > 0 and self.world_distance >= STREET_LENGTH then
-			-- Reached end of street, don't scroll further
+		-- In multiplayer, only host scrolls from local movement
+		-- Client scrolls are driven by host via OP_ENEMY_STATE
+		if net.in_match and not net.is_host then
+			-- Client: don't scroll, just track delta for distance clamping
+		elseif message.delta_x > 0 and self.world_distance >= STREET_LENGTH then
+			-- Reached end of street
+		elseif message.delta_x < 0 and self.world_distance <= 0 then
+			-- Reached start of street
 		else
-			scroll_backgrounds(self, message.delta_x)
-			if message.delta_x > 0 then
-				self.world_distance = math.min(self.world_distance + message.delta_x, STREET_LENGTH)
-			end
+			apply_world_scroll(self, message.delta_x)
 		end
 
 	elseif message_id == hash("new_character_loaded") then
@@ -454,6 +631,12 @@ function on_message(self, message_id, message, sender)
 		else
 			-- Host or single player: resolve locally
 			resolve_attack(self, message.pos, message.damage, message.range, message.type)
+		end
+
+	elseif message_id == hash("enemy_hit_player") then
+		-- Host: an enemy attacked our player. Broadcast to clients so their player takes damage too.
+		if net.in_match and net.is_host then
+			net.send(net.OP_PLAYER_HIT, { damage = message.damage })
 		end
 	end
 end

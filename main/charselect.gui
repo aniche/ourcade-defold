@@ -76,37 +76,7 @@ nodes {
 }
 nodes {
   position {
-    x: 112.0
-    y: 300.0
-    z: 0.0
-    w: 1.0
-  }
-  size {
-    x: 168.0
-    y: 168.0
-    z: 0.0
-    w: 1.0
-  }
-  color {
-    x: 1.0
-    y: 1.0
-    z: 1.0
-    w: 1.0
-  }
-  type: TYPE_BOX
-  texture: "game/avshalom_portrait"
-  id: "char_avshalom"
-  pivot: PIVOT_CENTER
-  xanchor: XANCHOR_NONE
-  yanchor: YANCHOR_NONE
-  adjust_mode: ADJUST_MODE_FIT
-  inherit_alpha: true
-  alpha: 1.0
-  size_mode: SIZE_MODE_MANUAL
-}
-nodes {
-  position {
-    x: 264.0
+    x: 188.0
     y: 300.0
     z: 0.0
     w: 1.0
@@ -136,7 +106,7 @@ nodes {
 }
 nodes {
   position {
-    x: 416.0
+    x: 378.0
     y: 300.0
     z: 0.0
     w: 1.0
@@ -196,37 +166,7 @@ nodes {
 }
 nodes {
   position {
-    x: 720.0
-    y: 300.0
-    z: 0.0
-    w: 1.0
-  }
-  size {
-    x: 168.0
-    y: 168.0
-    z: 0.0
-    w: 1.0
-  }
-  color {
-    x: 1.0
-    y: 1.0
-    z: 1.0
-    w: 1.0
-  }
-  type: TYPE_BOX
-  texture: "game/ninja_portrait"
-  id: "char_ninja"
-  pivot: PIVOT_CENTER
-  xanchor: XANCHOR_NONE
-  yanchor: YANCHOR_NONE
-  adjust_mode: ADJUST_MODE_FIT
-  inherit_alpha: true
-  alpha: 1.0
-  size_mode: SIZE_MODE_MANUAL
-}
-nodes {
-  position {
-    x: 872.0
+    x: 758.0
     y: 300.0
     z: 0.0
     w: 1.0
@@ -256,7 +196,7 @@ nodes {
 }
 nodes {
   position {
-    x: 1024.0
+    x: 948.0
     y: 300.0
     z: 0.0
     w: 1.0

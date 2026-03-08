@@ -39,6 +39,10 @@ key_trigger {
   action: "kick"
 }
 key_trigger {
+  input: KEY_SPACE
+  action: "jump"
+}
+key_trigger {
   input: KEY_BACK
   action: "back"
 }

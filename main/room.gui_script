@@ -179,6 +179,7 @@ local function go_back(self)
 end
 
 function update(self, dt)
+	net.tick()
 	if not self.active or not net.connected then return end
 
 	self.refresh_timer = self.refresh_timer - dt
@@ -198,6 +199,7 @@ function on_message(self, message_id, message, sender)
 
 	elseif message_id == hash("room_joined") then
 		if self.active then
+			gui.set_enabled(gui.get_node("btn_create"), false)
 			highlight_selected(self)
 			update_lobby_ui(self)
 		end
@@ -206,6 +208,7 @@ function on_message(self, message_id, message, sender)
 	elseif message_id == hash("room_created") then
 		if self.active then
 			self.selected_match_id = net.match_id
+			gui.set_enabled(gui.get_node("btn_create"), false)
 			highlight_selected(self)
 			update_lobby_ui(self)
 			self.refresh_timer = 0  -- refresh list to show our room
@@ -254,13 +257,23 @@ function on_message(self, message_id, message, sender)
 			gui.set_text(gui.get_node("status_text"), "Connected!")
 		else
 			gui.set_text(gui.get_node("status_text"), "Connecting...")
+			gui.set_enabled(gui.get_node("rooms_text"), false)
+			gui.set_enabled(gui.get_node("btn_create"), false)
 		end
 
 	elseif message_id == hash("net_connected") then
 		if self.active then
 			gui.set_text(gui.get_node("status_text"), "Connected!")
 			gui.set_enabled(gui.get_node("btn_create"), true)
+			gui.set_enabled(gui.get_node("rooms_text"), true)
 			self.refresh_timer = 0
+		end
+
+	elseif message_id == hash("net_error") then
+		if self.active then
+			gui.set_text(gui.get_node("status_text"), "Connection failed. Check your network.")
+			gui.set_enabled(gui.get_node("btn_create"), false)
+			gui.set_enabled(gui.get_node("rooms_text"), false)
 		end
 
 	elseif message_id == hash("update_lobby") then

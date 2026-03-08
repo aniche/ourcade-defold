@@ -3,7 +3,7 @@
 
 local MOVE_SPEED_MIN = 50
 local MOVE_SPEED_MAX = 110
-local ATTACK_RANGE = 110
+local ATTACK_RANGE = 60
 local ATTACK_DAMAGE = 8
 local ATTACK_COOLDOWN = 0.8
 local MAX_HP = 60
@@ -21,6 +21,32 @@ local MIN_X = 50
 local MAX_X = 1086
 local MIN_Y = 50
 local MAX_Y = 210
+local ENEMY_HW = 15
+local ENEMY_HH = 10
+
+local function resolve_object_collision(x, y, hw, hh)
+	local objects = _G._street_objects
+	if not objects then return x, y end
+	for _, obj in ipairs(objects) do
+		local ok, opos = pcall(go.get_position, obj.id)
+		if ok then
+			local dx = x - opos.x
+			local dy = y - opos.y
+			local overlap_x = hw + obj.hw - math.abs(dx)
+			local overlap_y = hh + obj.hh - math.abs(dy)
+			if overlap_x > 0 and overlap_y > 0 then
+				if overlap_x < overlap_y then
+					if dx > 0 then x = x + overlap_x
+					else x = x - overlap_x end
+				else
+					if dy > 0 then y = y + overlap_y
+					else y = y - overlap_y end
+				end
+			end
+		end
+	end
+	return x, y
+end
 
 local function update_hp_bar(self)
 	local pct = math.max(0, self.hp / MAX_HP)
@@ -28,10 +54,25 @@ local function update_hp_bar(self)
 	go.set("#hp_bar", "size", vmath.vector3(bar_w, 20, 0))
 end
 
+local function set_hflip(self, flipped)
+	self.hflip = flipped
+	sprite.set_hflip("#sprite", flipped)
+	if not self.puppet then
+		_G._enemy_hflip_state = _G._enemy_hflip_state or {}
+		_G._enemy_hflip_state[go.get_id()] = flipped
+	end
+end
+
 local function play_anim(self, name)
 	local full_name = self.char_prefix .. "_" .. name
 	if self.current_anim ~= full_name then
 		self.current_anim = full_name
+		self.anim_name = name
+		-- Expose anim state for network broadcast
+		if not self.puppet then
+			_G._enemy_anim_state = _G._enemy_anim_state or {}
+			_G._enemy_anim_state[go.get_id()] = name
+		end
 		local done_cb = nil
 		if name == "punch" or name == "kick" then
 			done_cb = function()
@@ -65,7 +106,7 @@ function init(self)
 	_G._next_enemy_puppet = nil
 
 	-- Read character from globals set by main.script before factory.create
-	self.char_prefix = _G._next_enemy_char_id or "avshalom"
+	self.char_prefix = _G._next_enemy_char_id or "billionaire"
 	local remote_atlas = _G._next_enemy_atlas
 
 	self.move_speed = MOVE_SPEED_MIN + math.random() * (MOVE_SPEED_MAX - MOVE_SPEED_MIN)
@@ -81,7 +122,7 @@ function init(self)
 	go.set_scale(vmath.vector3(s, s, 1))
 
 	-- Face left toward player
-	sprite.set_hflip("#sprite", true)
+	set_hflip(self, true)
 
 	-- Shadow
 	go.set("#shadow", "tint", vmath.vector4(0, 0, 0, 0.3))
@@ -131,9 +172,9 @@ function update(self, dt)
 			self.attack_timer = ATTACK_COOLDOWN
 
 			if diff.x > 0 then
-				sprite.set_hflip("#sprite", false)
+				set_hflip(self, false)
 			else
-				sprite.set_hflip("#sprite", true)
+				set_hflip(self, true)
 			end
 
 			if math.random() > 0.5 then
@@ -143,6 +184,7 @@ function update(self, dt)
 			end
 
 			msg.post("/player", "take_damage", { damage = ATTACK_DAMAGE })
+			msg.post("/game", "enemy_hit_player", { damage = ATTACK_DAMAGE })
 		elseif not self.attacking then
 			play_anim(self, "idle")
 		end
@@ -174,12 +216,15 @@ function update(self, dt)
 			my_pos.y = my_pos.y + (dir.y + y_push * 0.5) * self.move_speed * dt
 			my_pos.x = math.max(MIN_X, math.min(MAX_X, my_pos.x))
 			my_pos.y = math.max(MIN_Y, math.min(MAX_Y, my_pos.y))
+			my_pos.x, my_pos.y = resolve_object_collision(my_pos.x, my_pos.y, ENEMY_HW, ENEMY_HH)
+			my_pos.x = math.max(MIN_X, math.min(MAX_X, my_pos.x))
+			my_pos.y = math.max(MIN_Y, math.min(MAX_Y, my_pos.y))
 			go.set_position(my_pos)
 
 			if dir.x > 0 then
-				sprite.set_hflip("#sprite", false)
+				set_hflip(self, false)
 			else
-				sprite.set_hflip("#sprite", true)
+				set_hflip(self, true)
 			end
 
 			play_anim(self, "walk")
@@ -221,6 +266,17 @@ function on_message(self, message_id, message, sender)
 					msg.post("/game", "enemy_killed", { id = go.get_id() })
 					go.delete()
 				end)
+			end
+		end
+
+	elseif message_id == hash("puppet_update") then
+		-- Puppet: apply anim and hflip from host
+		if self.puppet then
+			if message.anim then
+				play_anim(self, message.anim)
+			end
+			if message.hflip ~= nil then
+				sprite.set_hflip("#sprite", message.hflip)
 			end
 		end
 	end

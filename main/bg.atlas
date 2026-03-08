@@ -1,5 +1,11 @@
 images {
-  image: "/assets/background_telaviv.png"
+  image: "/assets/backgrounds/telaviv.png"
+}
+images {
+  image: "/assets/backgrounds/tokyo.png"
+}
+images {
+  image: "/assets/backgrounds/thai.png"
 }
 margin: 0
 extrude_borders: 2

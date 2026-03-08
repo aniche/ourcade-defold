@@ -19,7 +19,7 @@ local function get_scale_for_char(char_id)
 end
 
 function init(self)
-	self.char_prefix = _G._next_remote_char or "ninja"
+	self.char_prefix = _G._next_remote_char or "billionaire"
 	local remote_atlas = _G._next_remote_atlas
 
 	self.current_anim = ""

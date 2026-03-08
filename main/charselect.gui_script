@@ -3,11 +3,9 @@
 local net = require "main.net"
 
 local CHARACTERS = {
-	{ id = "avshalom", node = "char_avshalom" },
 	{ id = "billionaire", node = "char_billionaire" },
 	{ id = "david_bowie", node = "char_david_bowie" },
 	{ id = "nicki_minaj", node = "char_nicki_minaj" },
-	{ id = "ninja", node = "char_ninja" },
 	{ id = "trump", node = "char_trump" },
 	{ id = "uri", node = "char_uri" },
 }
@@ -791,7 +789,7 @@ function on_message(self, message_id, message, sender)
 		show_select(self)
 		msg.post(".", "acquire_input_focus")
 
-		msg.post("/loader#script", "reload")
+		msg.post("/loader#script", "refresh")
 
 	elseif message_id == hash("new_character_loaded") then
 		local char_id = message.char_id
@@ -806,13 +804,21 @@ function on_message(self, message_id, message, sender)
 		local box = gui.new_box_node(pos, size)
 		gui.set_color(box, vmath.vector4(1, 1, 1, 1))
 
+		local portrait_ok = false
 		local portrait = _G._char_portraits and _G._char_portraits[char_id]
 		if portrait then
 			local tex_id = "portrait_" .. char_id
-			if gui.new_texture(tex_id, portrait.width, portrait.height, "rgba", portrait.buffer) then
+			local ok = gui.new_texture(tex_id, portrait.width, portrait.height, "rgba", portrait.buffer)
+			if ok then
 				gui.set_texture(box, tex_id)
+				portrait_ok = true
+			else
+				print("Charselect: gui.new_texture failed for " .. char_id)
 			end
 		else
+			print("Charselect: no portrait found for " .. char_id)
+		end
+		if not portrait_ok then
 			gui.set_color(box, DYN_COLORS[color_idx])
 			gui.set_texture(box, "game")
 			gui.play_flipbook(box, "white")
@@ -833,6 +839,8 @@ function on_message(self, message_id, message, sender)
 		table.insert(self.dynamic_chars, {
 			id = char_id,
 			atlas = atlas,
+			has_jump = message.has_jump or false,
+			has_fall = message.has_fall or false,
 			box_node = box,
 			text_node = label,
 		})
@@ -1037,6 +1045,7 @@ function on_input(self, action_id, action)
 			msg.post("/player", "select_character", {
 				char_prefix = entry.id,
 				atlas = entry.atlas,
+				has_jump = entry.has_jump,
 			})
 			net.send(net.OP_CHAR_SELECT, { char_prefix = entry.id })
 			hide_all(self)

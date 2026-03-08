@@ -6,6 +6,13 @@ local defold = require "nakama.engine.defold"
 
 local M = {}
 
+-- Op code names for logging
+local OP_NAMES = {
+	[1] = "MOVE", [2] = "ATTACK", [3] = "ENEMY_SPAWN", [4] = "ENEMY_STATE",
+	[5] = "ENEMY_DIED", [6] = "ENEMY_HIT", [7] = "CHAR_SELECT", [8] = "PLAYER_DIED",
+	[9] = "GAME_START", [10] = "WORLD_STATE", [11] = "PLAYER_HIT",
+}
+
 -- Op codes for match messages
 M.OP_MOVE = 1           -- player position + animation
 M.OP_ATTACK = 2         -- player attack (punch/kick)
@@ -16,6 +23,8 @@ M.OP_ENEMY_HIT = 6      -- host: enemy took damage (for flash + HP)
 M.OP_CHAR_SELECT = 7    -- player selected character
 M.OP_PLAYER_DIED = 8    -- a player died
 M.OP_GAME_START = 9     -- host signals game has started (for late joiners)
+M.OP_WORLD_STATE = 10   -- host: world_distance + background choice
+M.OP_PLAYER_HIT = 11    -- host: enemy hit a player
 
 -- State
 M.client = nil
@@ -59,7 +68,10 @@ function M.connect(config, callback)
 		end
 
 		if result.error then
-			print("Net: auth failed - " .. tostring(result.error.message))
+			-- Debug: print all result keys
+			local keys = {}
+			for k, v in pairs(result) do table.insert(keys, k .. "=" .. tostring(v)) end
+			print("Net: auth result: " .. table.concat(keys, ", "))
 			if callback then callback(false) end
 			return
 		end
@@ -82,6 +94,10 @@ function M.connect(config, callback)
 				if data_ok then
 					-- Coerce op_code to number (Nakama may send it as string)
 					local op_code = tonumber(message.match_data.op_code) or 0
+					local name = OP_NAMES[op_code] or tostring(op_code)
+					if op_code ~= M.OP_MOVE and op_code ~= M.OP_ENEMY_STATE and op_code ~= M.OP_WORLD_STATE then
+						print("Net RECV: " .. name .. " data=" .. tostring(data_str):sub(1, 120))
+					end
 					M._on_data(
 						op_code,
 						data,
@@ -263,10 +279,41 @@ function M.list_rooms(callback)
 	end)
 end
 
+-- Pending messages that failed direct send and need nakama.sync
+M._send_queue = {}
+
 function M.send(op_code, data)
 	if M.socket and M.match_id then
-		M.socket.match_data_send(M.match_id, op_code, json.encode(data))
+		local payload = json.encode(data)
+		local name = OP_NAMES[op_code] or tostring(op_code)
+		if op_code ~= M.OP_MOVE and op_code ~= M.OP_ENEMY_STATE and op_code ~= M.OP_WORLD_STATE then
+			print("Net SEND: " .. name .. " data=" .. payload:sub(1, 120))
+		end
+		-- Try direct send first (works if called from coroutine context)
+		local ok, err = pcall(M.socket.match_data_send, M.match_id, op_code, payload)
+		if not ok then
+			-- Queue for flush via nakama.sync
+			table.insert(M._send_queue, {
+				match_id = M.match_id,
+				op_code = op_code,
+				payload = payload,
+			})
+		end
 	end
+end
+
+function M.flush_sends()
+	if #M._send_queue == 0 then return end
+	local queue = M._send_queue
+	M._send_queue = {}
+	nakama.sync(function()
+		for _, msg in ipairs(queue) do
+			local ok, err = pcall(M.socket.match_data_send, msg.match_id, msg.op_code, msg.payload)
+			if not ok then
+				print("Net: send failed op=" .. tostring(msg.op_code) .. " err=" .. tostring(err))
+			end
+		end
+	end)
 end
 
 function M.on_data(callback)
@@ -278,7 +325,7 @@ function M.on_presence(callback)
 end
 
 function M.tick()
-	-- Defold engine integration handles async pumping automatically
+	M.flush_sends()
 end
 
 return M

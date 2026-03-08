@@ -1,0 +1,27 @@
+images {
+  image: "/assets/objects/garbage-can.png"
+}
+images {
+  image: "/assets/objects/hotdog-stand.png"
+}
+images {
+  image: "/assets/objects/motorbike.png"
+}
+images {
+  image: "/assets/objects/parking-meter.png"
+}
+images {
+  image: "/assets/objects/pole.png"
+}
+images {
+  image: "/assets/objects/sewage-covers.png"
+}
+images {
+  image: "/assets/objects/shopping-cart.png"
+}
+images {
+  image: "/assets/objects/trash.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

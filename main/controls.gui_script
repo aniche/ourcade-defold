@@ -9,21 +9,25 @@ function init(self)
 	self.joystick_nub = gui.get_node("joystick_nub")
 	self.btn_punch = gui.get_node("btn_punch")
 	self.btn_kick = gui.get_node("btn_kick")
+	self.btn_jump = gui.get_node("btn_jump")
 
 	self.score_text = gui.get_node("score_text")
 
 	self.joystick_active = false
 	self.visible = false
+	self.jump_visible = false
 	self.touch_origin_x = 0
 	self.touch_origin_y = 0
 
 	self.punch_color = gui.get_color(self.btn_punch)
 	self.kick_color = gui.get_color(self.btn_kick)
+	self.jump_color = gui.get_color(self.btn_jump)
 
 	-- Start hidden
 	gui.set_enabled(self.joystick_base, false)
 	gui.set_enabled(self.btn_punch, false)
 	gui.set_enabled(self.btn_kick, false)
+	gui.set_enabled(self.btn_jump, false)
 	gui.set_enabled(self.score_text, false)
 end
 
@@ -44,9 +48,14 @@ function on_message(self, message_id, message, sender)
 		gui.set_enabled(self.joystick_base, false)
 		gui.set_enabled(self.btn_punch, false)
 		gui.set_enabled(self.btn_kick, false)
+		gui.set_enabled(self.btn_jump, false)
+		self.jump_visible = false
 		gui.set_enabled(self.score_text, false)
 	elseif message_id == hash("update_score") then
 		gui.set_text(self.score_text, tostring(message.score))
+	elseif message_id == hash("show_jump") then
+		self.jump_visible = true
+		gui.set_enabled(self.btn_jump, true)
 	end
 end
 
@@ -75,6 +84,11 @@ function on_input(self, action_id, action)
 			msg.post("/player", "virtual_kick")
 			gui.set_color(self.btn_kick, vmath.vector4(1, 1, 1, 1))
 			gui.animate(self.btn_kick, gui.PROP_COLOR, self.kick_color, gui.EASING_LINEAR, 0.15)
+			return true
+		elseif self.jump_visible and gui.pick_node(self.btn_jump, action.x, action.y) then
+			msg.post("/player", "virtual_jump")
+			gui.set_color(self.btn_jump, vmath.vector4(1, 1, 1, 1))
+			gui.animate(self.btn_jump, gui.PROP_COLOR, self.jump_color, gui.EASING_LINEAR, 0.15)
 			return true
 		end
 	elseif action.released then

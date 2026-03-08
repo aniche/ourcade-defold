@@ -5,14 +5,17 @@
 local net = require "main.net"
 
 local MOVE_SPEED = 200
-local ATTACK_RANGE = 120
+local ATTACK_RANGE = 60
 local ATTACK_DAMAGE = 10
 local ATTACK_COOLDOWN = 0.4
 local MAX_HP = 500
 local HIT_FLASH_DURATION = 0.15
-local DEFAULT_CHAR = "ninja"
+local DEFAULT_CHAR = "billionaire"
 local HP_BAR_WIDTH = 300
 local HP_REGEN_RATE = 5
+local JUMP_DURATION = 0.5
+local JUMP_HEIGHT = 150
+local JUMP_FORWARD_SPEED = 250
 local BASE_SCALE = 0.4032
 local REF_HEIGHT = 170
 
@@ -34,6 +37,52 @@ local MIN_X = 50
 local MAX_X = 1086
 local MIN_Y = 50
 local MAX_Y = 210
+local SCREEN_W = 1136
+local SCROLL_LEFT = SCREEN_W / 3    -- ~379
+local SCROLL_RIGHT = SCREEN_W * 2 / 3  -- ~757
+local PLAYER_HW = 15  -- player collision half-width
+local PLAYER_HH = 10  -- player collision half-height
+
+local PUSH_SPEED = 150
+
+local function resolve_object_collision(x, y, hw, hh, dt)
+	local objects = _G._street_objects
+	if not objects then return x, y end
+	for _, obj in ipairs(objects) do
+		local ok, opos = pcall(go.get_position, obj.id)
+		if ok then
+			local dx = x - opos.x
+			local dy = y - opos.y
+			local overlap_x = hw + obj.hw - math.abs(dx)
+			local overlap_y = hh + obj.hh - math.abs(dy)
+			if overlap_x > 0 and overlap_y > 0 then
+				if obj.pushable and dt then
+					-- Push the object away from the player
+					local push_x = 0
+					local push_y = 0
+					if overlap_x < overlap_y then
+						push_x = (dx > 0 and 1 or -1) * PUSH_SPEED * dt
+					else
+						push_y = (dy > 0 and 1 or -1) * PUSH_SPEED * dt
+					end
+					opos.x = opos.x + push_x
+					opos.y = math.max(MIN_Y, math.min(MAX_Y, opos.y + push_y))
+					go.set_position(opos, obj.id)
+				else
+					-- Solid: push player out
+					if overlap_x < overlap_y then
+						if dx > 0 then x = x + overlap_x
+						else x = x - overlap_x end
+					else
+						if dy > 0 then y = y + overlap_y
+						else y = y - overlap_y end
+					end
+				end
+			end
+		end
+	end
+	return x, y
+end
 
 local function update_hp_bar(self)
 	local pct = math.max(0, self.hp / MAX_HP)
@@ -55,6 +104,10 @@ local function play_anim(self, name)
 		local props = nil
 		if name == "idle" then
 			props = { playback_rate = 0.25 }
+		elseif name == "jump" then
+			-- 4 frames at default 12fps = 0.33s; scale to match JUMP_DURATION
+			local default_dur = 4 / 12
+			props = { playback_rate = default_dur / JUMP_DURATION }
 		end
 		if props then
 			sprite.play_flipbook("#sprite", full_name, done_cb, props)
@@ -74,6 +127,10 @@ function init(self)
 	self.hit_flash_timer = 0
 	self.facing_right = true
 	self.waiting = true
+	self.jumping = false
+	self.jump_timer = 0
+	self.jump_offset_y = 0
+	self.has_jump = false
 	self.char_prefix = DEFAULT_CHAR
 
 	self.input_x = 0
@@ -112,19 +169,82 @@ function update(self, dt)
 		update_hp_bar(self)
 	end
 
+	-- Track previous jump offset to compute position delta
+	local prev_jump_offset = self.jump_offset_y
+
+	-- Update jump
+	if self.jumping then
+		self.jump_timer = self.jump_timer + dt
+		if self.jump_timer >= JUMP_DURATION then
+			self.jumping = false
+			self.jump_timer = 0
+			self.jump_offset_y = 0
+			self.current_anim = ""
+			play_anim(self, "idle")
+			go.set("#shadow", "tint", vmath.vector4(0, 0, 0, 0.3))
+		else
+			local t = self.jump_timer / JUMP_DURATION
+			self.jump_offset_y = math.sin(t * math.pi) * JUMP_HEIGHT
+			local shadow_alpha = 0.3 * (1 - self.jump_offset_y / JUMP_HEIGHT * 0.7)
+			go.set("#shadow", "tint", vmath.vector4(0, 0, 0, shadow_alpha))
+		end
+	end
+
+	-- Keep shadow on the ground by compensating for jump offset
+	local scale = go.get_scale().y
+	go.set("#shadow", "position", vmath.vector3(0, -180.0 - self.jump_offset_y / scale, -0.01))
+
+	-- Movement
 	self.move_delta_x = 0
 	local dx = self.input_x
 	local dy = self.input_y
 	local moving = dx ~= 0 or dy ~= 0
 
+	local pos = go.get_position()
+	local old_x = pos.x
+	local base_y = pos.y - prev_jump_offset
+
+	-- Apply forward movement during jump
+	if self.jumping then
+		pos.x = pos.x + self.jump_dir * JUMP_FORWARD_SPEED * dt
+	end
+
+	local scroll_x = 0
+
 	if moving then
-		local pos = go.get_position()
-		local old_x = pos.x
 		pos.x = pos.x + dx * MOVE_SPEED * dt
-		pos.y = pos.y + dy * MOVE_SPEED * dt
+		base_y = base_y + dy * MOVE_SPEED * dt
 		pos.x = math.max(MIN_X, math.min(MAX_X, pos.x))
-		pos.y = math.max(MIN_Y, math.min(MAX_Y, pos.y))
-		go.set_position(pos)
+		base_y = math.max(MIN_Y, math.min(MAX_Y, base_y))
+
+		-- Resolve collisions with street objects
+		pos.x, base_y = resolve_object_collision(pos.x, base_y, PLAYER_HW, PLAYER_HH, dt)
+		pos.x = math.max(MIN_X, math.min(MAX_X, pos.x))
+		base_y = math.max(MIN_Y, math.min(MAX_Y, base_y))
+
+		-- In multiplayer, clamp player distance from other players
+		if net.in_match and _G._remote_player_x then
+			local max_dist = 500
+			local remote_x = _G._remote_player_x
+			if pos.x > remote_x + max_dist then
+				pos.x = remote_x + max_dist
+			elseif pos.x < remote_x - max_dist then
+				pos.x = remote_x - max_dist
+			end
+		end
+
+		-- Clamp to scroll zone: excess movement becomes world scroll
+		-- In multiplayer, only host triggers scrolling; client follows host's scroll
+		if not net.in_match or net.is_host then
+			if pos.x > SCROLL_RIGHT and dx > 0 then
+				scroll_x = pos.x - SCROLL_RIGHT
+				pos.x = SCROLL_RIGHT
+			elseif pos.x < SCROLL_LEFT and dx < 0 then
+				scroll_x = pos.x - SCROLL_LEFT
+				pos.x = SCROLL_LEFT
+			end
+		end
+
 		self.move_delta_x = pos.x - old_x
 
 		if dx > 0 then
@@ -134,18 +254,18 @@ function update(self, dt)
 			self.facing_right = false
 			sprite.set_hflip("#sprite", true)
 		end
-		if not self.attacking then
+		if not self.attacking and not self.jumping then
 			play_anim(self, "walk")
 		end
 	else
-		if not self.attacking then
+		if not self.attacking and not self.jumping then
 			play_anim(self, "idle")
 		end
 	end
 
-	-- Depth sort: lower Y = closer to camera = higher Z
-	local pos = go.get_position()
-	pos.z = (MAX_Y - pos.y) / (MAX_Y - MIN_Y)
+	-- Always apply current jump offset and depth sort
+	pos.y = base_y + self.jump_offset_y
+	pos.z = (MAX_Y - base_y) / (MAX_Y - MIN_Y)
 	go.set_position(pos)
 
 	-- Send position to network (throttled — not every frame)
@@ -168,7 +288,7 @@ function update(self, dt)
 		end
 	end
 
-	msg.post("/game", "player_moved", { delta_x = self.move_delta_x })
+	msg.post("/game", "player_moved", { delta_x = scroll_x })
 end
 
 function on_message(self, message_id, message, sender)
@@ -193,13 +313,22 @@ function on_message(self, message_id, message, sender)
 		if message.atlas then
 			go.set("#sprite", "image", message.atlas)
 		end
+		self.has_jump = message.has_jump or false
 		local s = get_scale_for_char(self.char_prefix)
 		go.set_scale(vmath.vector3(s, s, 1))
 		self.current_anim = ""
 		play_anim(self, "idle")
 		self.waiting = false
+		-- Randomize spawn Y so players don't overlap
+		local pos = go.get_position()
+		pos.x = 200
+		pos.y = MIN_Y + math.random() * (MAX_Y - MIN_Y)
+		go.set_position(pos)
 		msg.post("/game", "player_char_selected", { char_id = self.char_prefix })
 		msg.post("/game", "game_start")
+		if self.has_jump then
+			msg.post("/controls_gui#gui", "show_jump")
+		end
 	elseif message_id == hash("virtual_input") then
 		self.input_x = message.x
 		self.input_y = message.y
@@ -216,6 +345,14 @@ function on_message(self, message_id, message, sender)
 			self.attack_timer = ATTACK_COOLDOWN
 			play_anim(self, "kick")
 			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE, type = "kick" })
+		end
+	elseif message_id == hash("virtual_jump") then
+		if self.has_jump and not self.jumping then
+			self.jumping = true
+			self.jump_timer = 0
+			self.jump_dir = self.facing_right and 1 or -1
+			self.current_anim = ""
+			play_anim(self, "jump")
 		end
 	elseif message_id == hash("play_hit_sound") then
 		if message.type == "kick" then
@@ -253,6 +390,14 @@ function on_input(self, action_id, action)
 			self.attack_timer = ATTACK_COOLDOWN
 			play_anim(self, "punch")
 			msg.post("/game", "player_attack", { pos = go.get_position(), range = ATTACK_RANGE, damage = ATTACK_DAMAGE, type = "punch" })
+		end
+	elseif action_id == hash("jump") then
+		if action.pressed and self.has_jump and not self.jumping then
+			self.jumping = true
+			self.jump_timer = 0
+			self.jump_dir = self.facing_right and 1 or -1
+			self.current_anim = ""
+			play_anim(self, "jump")
 		end
 	elseif action_id == hash("kick") then
 		if action.pressed and self.attack_timer <= 0 and not self.attacking then

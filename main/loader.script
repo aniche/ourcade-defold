@@ -12,8 +12,8 @@ local DEFAULT_FPA = 4
 
 -- Characters already bundled locally
 local LOCAL_CHARS = {
-	avshalom = true, billionaire = true, ["david-bowie"] = true,
-	["nicki-minaj"] = true, ninja = true, trump = true, uri = true,
+	billionaire = true, ["david-bowie"] = true,
+	["nicki-minaj"] = true, trump = true, uri = true,
 }
 
 local SAVE_ID = "ourcade"
@@ -188,7 +188,8 @@ local function create_character_atlas(self, char_name, img, anims, frame_size, f
 	if atlas_path then
 		print("Loader: character '" .. char_id .. "' ready!")
 		local has_fall = registered["fall"] or false
-		local load_msg = { char_id = char_id, atlas = atlas_path, has_fall = has_fall }
+		local has_jump = registered["jump"] or false
+		local load_msg = { char_id = char_id, atlas = atlas_path, has_fall = has_fall, has_jump = has_jump }
 		msg.post("/game", "new_character_loaded", load_msg)
 		msg.post("/charselect_gui#gui", "new_character_loaded", load_msg)
 	else
@@ -319,7 +320,10 @@ local function on_listing(self, body)
 	end
 
 	for char_name, _ in pairs(chars) do
-		load_character(self, char_name)
+		if not self.loaded_chars[char_name] then
+			self.loaded_chars[char_name] = true
+			load_character(self, char_name)
+		end
 	end
 end
 
@@ -335,11 +339,12 @@ local function fetch_listing(self)
 end
 
 function init(self)
+	self.loaded_chars = {}
 	fetch_listing(self)
 end
 
 function on_message(self, message_id, message, sender)
-	if message_id == hash("reload") then
+	if message_id == hash("refresh") then
 		fetch_listing(self)
 	end
 end
