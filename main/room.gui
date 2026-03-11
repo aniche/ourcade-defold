@@ -45,7 +45,7 @@ nodes {
 }
 nodes {
   position {
-    x: 568.0
+    x: 400.0
     y: 560.0
     z: 0.0
     w: 1.0
@@ -75,7 +75,7 @@ nodes {
 }
 nodes {
   position {
-    x: 568.0
+    x: 400.0
     y: 500.0
     z: 0.0
     w: 1.0
@@ -105,7 +105,7 @@ nodes {
 }
 nodes {
   position {
-    x: 568.0
+    x: 400.0
     y: 400.0
     z: 0.0
     w: 1.0
@@ -166,13 +166,13 @@ nodes {
 }
 nodes {
   position {
-    x: 568.0
+    x: 400.0
     y: 320.0
     z: 0.0
     w: 1.0
   }
   size {
-    x: 800.0
+    x: 600.0
     y: 30.0
     z: 0.0
     w: 1.0
@@ -196,13 +196,13 @@ nodes {
 }
 nodes {
   position {
-    x: 568.0
+    x: 400.0
     y: 120.0
     z: 0.0
     w: 1.0
   }
   size {
-    x: 800.0
+    x: 600.0
     y: 30.0
     z: 0.0
     w: 1.0
@@ -226,7 +226,7 @@ nodes {
 }
 nodes {
   position {
-    x: 568.0
+    x: 400.0
     y: 60.0
     z: 0.0
     w: 1.0

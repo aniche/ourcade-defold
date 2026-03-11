@@ -59,7 +59,10 @@ function M.connect(config, callback)
 		local device_id = defold.uuid()
 		print("Net: authenticating with device_id " .. device_id:sub(1, 8))
 
-		local ok, result = pcall(nakama.authenticate_device, M.client, device_id, nil, true, "player_" .. device_id:sub(1, 6))
+		-- Always use device-based username for auth (avoids "already in use" errors)
+		-- The actual display name is set later via update_account
+		local auth_username = "player_" .. device_id:sub(1, 8)
+		local ok, result = pcall(nakama.authenticate_device, M.client, device_id, nil, true, auth_username)
 
 		if not ok then
 			print("Net: auth exception - " .. tostring(result))
@@ -313,6 +316,91 @@ function M.flush_sends()
 				print("Net: send failed op=" .. tostring(msg.op_code) .. " err=" .. tostring(err))
 			end
 		end
+	end)
+end
+
+function M.set_username(username, callback)
+	if not M.client then
+		if callback then callback(false, "Not connected") end
+		return
+	end
+	nakama.sync(function()
+		-- update_account(client, avatarUrl, displayName, langTag, location, timezone, username)
+		local ok, result = pcall(nakama.update_account, M.client, nil, username, nil, nil, nil, username)
+		if not ok then
+			print("Net: set_username failed - " .. tostring(result))
+			if callback then callback(false, tostring(result)) end
+			return
+		end
+		if result and result.error then
+			print("Net: set_username error - " .. tostring(result.error))
+			if callback then callback(false, tostring(result.error)) end
+			return
+		end
+		print("Net: username set to " .. username)
+		if callback then callback(true) end
+	end)
+end
+
+function M.list_friends(callback)
+	if not M.client then
+		if callback then callback({}) end
+		return
+	end
+	nakama.sync(function()
+		local ok, result = pcall(nakama.list_friends, M.client, 100)
+		local friends = {}
+		if ok and result and result.friends then
+			for _, f in ipairs(result.friends) do
+				if f.user then
+					table.insert(friends, {
+						user_id = f.user.id,
+						username = f.user.username or f.user.display_name or "???",
+						display_name = f.user.display_name or f.user.username or "???",
+						state = f.state,  -- 0=mutual, 1=invite_sent, 2=invite_received, 3=blocked
+						online = f.user.online or false,
+					})
+				end
+			end
+		end
+		if callback then callback(friends) end
+	end)
+end
+
+function M.add_friend(username, callback)
+	if not M.client then
+		if callback then callback(false, "Not connected") end
+		return
+	end
+	nakama.sync(function()
+		local ok, result = pcall(nakama.add_friends, M.client, nil, { username })
+		if not ok then
+			print("Net: add_friend failed - " .. tostring(result))
+			if callback then callback(false, tostring(result)) end
+			return
+		end
+		if result and result.error then
+			print("Net: add_friend error - " .. tostring(result.error))
+			if callback then callback(false, tostring(result.error)) end
+			return
+		end
+		print("Net: friend request sent to " .. username)
+		if callback then callback(true) end
+	end)
+end
+
+function M.remove_friend(username, callback)
+	if not M.client then
+		if callback then callback(false, "Not connected") end
+		return
+	end
+	nakama.sync(function()
+		local ok, result = pcall(nakama.delete_friends, M.client, nil, { username })
+		if not ok then
+			if callback then callback(false, tostring(result)) end
+			return
+		end
+		if callback then callback(true) end
 	end)
 end
 
